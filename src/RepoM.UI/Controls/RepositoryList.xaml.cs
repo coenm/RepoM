@@ -192,7 +192,7 @@ public partial class RepositoryList : UserControl
             return true;
         }
 
-        delayCts.Cancel();
+        await delayCts.CancelAsync().ConfigureAwait(true);
         return false;
     }
 
