@@ -164,10 +164,10 @@ public class RepositoryListViewModelTests
         try
         {
             sut.StartContextMenuPrefetch(repository);
-            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
             var opening = sut.CreateContextMenuEntriesAsync(cancellation.Token);
             cancellation.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await opening.WaitAsync(TimeSpan.FromSeconds(2)));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await opening.WaitAsync(TimeSpan.FromSeconds(2), CancellationToken.None));
         }
         finally
         {

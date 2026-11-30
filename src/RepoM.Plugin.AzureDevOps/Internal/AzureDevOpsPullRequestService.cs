@@ -159,7 +159,7 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
 
         if (repoId == Guid.Empty)
         {
-            repoId = await FindRepositoryGuidByProjectId(repository, projectId);
+            repoId = await FindRepositoryGuidByProjectId(repository, projectId, cancellationToken);
         }
 
         ResourceRef[] workItems = [];
@@ -409,7 +409,7 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
         }
     }
 
-    private async Task<Guid> FindRepositoryGuidByProjectId(IRepository repository, string projectId)
+    private async Task<Guid> FindRepositoryGuidByProjectId(IRepository repository, string projectId, CancellationToken cancellationToken)
     {
         try
         {
@@ -417,13 +417,17 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
             {
                 // yes it is possible due to a race condition that the _gitClient is null when executing this request.
                 // don't care for now as we catch the exceptions.
-                List<GitRepository> repos = await _azureDevopsGitClient.GetRepositoriesAsync(projectId, includeLinks: true, includeAllUrls: true, includeHidden: true);
+                List<GitRepository> repos = await _azureDevopsGitClient.GetRepositoriesAsync(projectId, includeLinks: true, includeAllUrls: true, includeHidden: true, cancellationToken: cancellationToken);
 
                 foreach (GitRepository r in repos)
                 {
                     _devOpsGitRepositories.AddOrUpdate(r.Id, _ => r, (_, _) => r);
                 }
             }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Microsoft.TeamFoundation.Core.WebApi.ProjectDoesNotExistException e)
         {

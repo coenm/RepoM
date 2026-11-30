@@ -282,9 +282,9 @@ public sealed class LibGit2SharpRepositoryInfoReaderTests : IDisposable
         var sut = new LibGit2SharpRepositoryInfoReader(_tags, commander, _logger);
 
         var read = sut.ReadAsync(_directory.FullName, cts.Token);
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        cts.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read.WaitAsync(TimeSpan.FromSeconds(5)));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None));
 
         A.CallTo(() => _tags.GetTagsAsync(A<IRepository>._)).MustNotHaveHappened();
     }
@@ -313,7 +313,7 @@ public sealed class LibGit2SharpRepositoryInfoReaderTests : IDisposable
         var command = commander.CommandAsync(_directory.FullName, cts.Token, "repom-test-wait");
         cts.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => command.WaitAsync(TimeSpan.FromSeconds(5)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => command.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None));
     }
 
     [Fact]

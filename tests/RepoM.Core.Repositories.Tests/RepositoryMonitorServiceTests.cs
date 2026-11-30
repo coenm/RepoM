@@ -1198,7 +1198,7 @@ public class RepositoryMonitorServiceTests : IDisposable
             .ReturnsLazily(async call =>
             {
                 entered.Release();
-                await gate.WaitAsync();
+                await gate.WaitAsync(call.GetArgument<CancellationToken>(1));
                 return (RepositoryInfo?)repoInfo;
             });
 
@@ -1478,19 +1478,19 @@ public class RepositoryMonitorServiceTests : IDisposable
 
         var first = hoverFirst
             ? _sut.RefreshRepositoryAsync(repo.Path + @"\", hoverCts.Token)
-            : (Task)_sut.RefreshAllAsync();
-        var readerToken = await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            : (Task)_sut.RefreshAllAsync(CancellationToken.None);
+        var readerToken = await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
         var second = hoverFirst
-            ? _sut.RefreshAllAsync()
+            ? _sut.RefreshAllAsync(CancellationToken.None)
             : _sut.RefreshRepositoryAsync(repo.Path + @"\", hoverCts.Token);
-        await joined.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await joined.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
         hoverCts.Cancel();
         var hover = hoverFirst ? first : second;
         var general = hoverFirst ? second : first;
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => hover.WaitAsync(TimeSpan.FromSeconds(5)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => hover.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None));
         readerToken.IsCancellationRequested.Should().BeFalse();
         release.SetResult(repo);
-        await general.WaitAsync(TimeSpan.FromSeconds(5));
+        await general.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
 
         A.CallTo(() => _reader.ReadAsync(A<string>._, A<CancellationToken>._)).MustHaveHappenedOnceExactly();
         _store.Lookup(repo.SafePath).Value.Should().BeSameAs(repo);
@@ -1516,16 +1516,16 @@ public class RepositoryMonitorServiceTests : IDisposable
             });
         using var cts = new CancellationTokenSource();
         var abandoned = _sut.RefreshRepositoryAsync(repo.Path, cts.Token);
-        var token = await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var token = await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
         cts.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => abandoned.WaitAsync(TimeSpan.FromSeconds(5)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => abandoned.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None));
         token.IsCancellationRequested.Should().BeTrue();
 
-        var retry = _sut.RefreshRepositoryAsync(@"C:/repos/shared/");
+        var retry = _sut.RefreshRepositoryAsync(@"C:/repos/shared/", CancellationToken.None);
         retry.IsCompleted.Should().BeFalse();
         calls.Should().Be(1);
         release.SetResult(repo);
-        (await retry.WaitAsync(TimeSpan.FromSeconds(5))).Should().BeSameAs(repo);
+        (await retry.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None)).Should().BeSameAs(repo);
         calls.Should().Be(2);
     }
 

@@ -458,7 +458,7 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
     {
         try
         {
-            await _snapshotStore.SaveAsync(_store.Items.ToList()).ConfigureAwait(false);
+            await _snapshotStore.SaveAsync(_store.Items.ToList(), CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
