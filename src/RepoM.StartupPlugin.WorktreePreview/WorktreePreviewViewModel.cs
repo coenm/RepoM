@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Runtime.CompilerServices;
 
@@ -12,6 +13,7 @@ public sealed class WorktreePreviewViewModel : INotifyPropertyChanged
     private string _filter = string.Empty;
     private bool _enableAnimations = true;
 
+    [SuppressMessage("Performance", "CA1861:Avoid constant arrays as arguments", Justification = "Each preview owns its mutable tag arrays.")]
     public WorktreePreviewViewModel()
     {
         // XamlWriter needs public collection types for bound tag lists, not compiler-generated read-only arrays.
