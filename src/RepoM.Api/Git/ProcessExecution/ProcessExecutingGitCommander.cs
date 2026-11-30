@@ -70,8 +70,8 @@ public partial class ProcessExecutingGitCommander : IGitCommander
             throw new GitCommandException("Could not start Git. Ensure git is installed and available on PATH.", exception);
         }
         // Drain both streams concurrently; line-based reading would corrupt porcelain -z.
-        var stdout = process.StandardOutput.ReadToEndAsync();
-        var stderr = process.StandardError.ReadToEndAsync();
+        var stdout = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
+        var stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
         try
         {
             await process.WaitForExitAsync(linked.Token).ConfigureAwait(false);
@@ -98,7 +98,7 @@ public partial class ProcessExecutingGitCommander : IGitCommander
                 }
             }
 
-            await process.WaitForExitAsync().ConfigureAwait(false);
+            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
             await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             throw new GitCommandException($"Git {command[0]} timed out after {GIT_PROCESS_TIMEOUT_MS} ms.");

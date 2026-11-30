@@ -717,7 +717,7 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
                     pending = new PendingRefresh();
                     _pendingRefreshes.Add(safePath, pending);
                     _logger.LogDebug("Repository refresh {RefreshId} started for {Path}", pending.Id, safePath);
-                    _ = Task.Run(() => RunSharedRefreshAsync(path, safePath, readHeadFirst, pending));
+                    _ = Task.Run(() => RunSharedRefreshAsync(path, safePath, readHeadFirst, pending), CancellationToken.None);
                 }
                 else
                 {
