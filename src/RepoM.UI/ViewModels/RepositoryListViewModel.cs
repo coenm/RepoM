@@ -30,7 +30,7 @@ public sealed class RepositoryListViewModel : INotifyPropertyChanged
     private IEnumerable? _itemsSource;
     private RepositoryViewModel? _selectedRepository;
 
-    private readonly object _prefetchLock = new();
+    private readonly Lock _prefetchLock = new();
     private RepositoryViewModel? _prefetchRepository;
     private CancellationTokenSource? _prefetchCts;
     private Task<IReadOnlyList<IRepositoryMenuEntryViewModel>>? _prefetchTask;
