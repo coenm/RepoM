@@ -523,11 +523,10 @@ public class WorktreePreviewWindowTests
             row.ActualHeight.Should().BeApproximately(minimalHeight, 1);
             title.TranslatePoint(new Point(), row).Should().Be(titlePosition);
             title.FontSize.Should().Be(fontSize);
-            await Task.Delay(80);
-            list.UpdateLayout();
+            await WaitForRenderAsync(() => row.ActualHeight > minimalHeight);
             row.ActualHeight.Should().BeGreaterThan(minimalHeight).And.BeLessThanOrEqualTo(expandedHeight);
 
-            await Task.Delay(250);
+            await WaitForRenderAsync(() => !row.HasAnimatedProperties);
             list.UpdateLayout();
             row.HasAnimatedProperties.Should().BeFalse();
             double.IsNaN(row.Height).Should().BeTrue();
@@ -595,15 +594,14 @@ public class WorktreePreviewWindowTests
                 child.Opacity.Should().BeLessThan(1);
             }
 
-            await Task.Delay(80);
-            list.UpdateLayout();
+            await WaitForRenderAsync(() => children.All(child => child.ActualHeight > 0 && child.Opacity > 0));
             foreach (ListBoxItem child in children)
             {
                 child.ActualHeight.Should().BeGreaterThan(0);
                 child.Opacity.Should().BeGreaterThan(0);
             }
 
-            await Task.Delay(250);
+            await WaitForRenderAsync(() => children.All(child => !child.HasAnimatedProperties));
             list.UpdateLayout();
             foreach (ListBoxItem child in children)
             {
@@ -653,6 +651,33 @@ public class WorktreePreviewWindowTests
         finally
         {
             window.Close();
+        }
+    }
+
+    private static async Task WaitForRenderAsync(Func<bool> condition)
+    {
+        if (condition())
+        {
+            return;
+        }
+
+        var rendered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        CompositionTarget.Rendering += OnRendering;
+        try
+        {
+            await rendered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            CompositionTarget.Rendering -= OnRendering;
+        }
+
+        void OnRendering(object? sender, EventArgs args)
+        {
+            if (condition())
+            {
+                rendered.TrySetResult();
+            }
         }
     }
 
