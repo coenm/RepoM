@@ -270,7 +270,7 @@ public sealed class RepositoryListViewModel : INotifyPropertyChanged
         UserInterfaceRepositoryActionBase uiRepositoryAction = await _userMenuActionMenuFactory
             .CreateMenuAsync(selectedRepository.Repository)
             .Skip(skip)
-            .FirstAsync()
+            .FirstAsync(CancellationToken.None)
             .ConfigureAwait(false);
 
         if (uiRepositoryAction is not UserInterfaceRepositoryAction action || action.RepositoryCommand is NullRepositoryCommand)
@@ -402,7 +402,7 @@ public sealed class RepositoryListViewModel : INotifyPropertyChanged
                     SetVmSynchronizing(selectedRepository, false);
                 }
             }
-        });
+        }, CancellationToken.None);
     }
 
     private static void SetVmSynchronizing(RepositoryViewModel? selectedRepository, bool synchronizing)
