@@ -2,6 +2,7 @@ namespace RepoM.StartupPlugin.Demo.Tests;
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
@@ -20,6 +21,7 @@ public partial class DemoContextMenuSnapshotTests
     private const string OpenShortcut = "Ctrl + Alt + R";
 
     [Fact]
+    [SuppressMessage("Major Code Smell", "S2699:Tests should include assertions", Justification = "The delegated method verifies the video snapshot.")]
     public Task RepositoryFilter_ShouldMatchVideoSnapshot() =>
         _sta.RunAsync(RepositoryFilter_ShouldMatchVideoSnapshotOnStaAsync);
 

@@ -1548,7 +1548,16 @@ public class RepositoryMonitorServiceTests : IDisposable
         var first = _sut.RefreshRepositoryAsync(@"c:\repos\.github-first");
         var second = _sut.RefreshRepositoryAsync(@"c:\repos\.github-second");
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        release.SetResult(null);
+        try
+        {
+            Assert.Equal(2, Volatile.Read(ref count));
+            A.CallTo(() => _reader.ReadAsync(@"c:\repos\.github-first", A<CancellationToken>._)).MustHaveHappenedOnceExactly();
+            A.CallTo(() => _reader.ReadAsync(@"c:\repos\.github-second", A<CancellationToken>._)).MustHaveHappenedOnceExactly();
+        }
+        finally
+        {
+            release.TrySetResult(null);
+        }
         await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(5));
     }
 

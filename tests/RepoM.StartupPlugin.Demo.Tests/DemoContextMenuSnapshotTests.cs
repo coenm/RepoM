@@ -3,6 +3,7 @@ namespace RepoM.StartupPlugin.Demo.Tests;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.IO.Abstractions;
 using System.Linq;
@@ -22,8 +23,6 @@ using FakeItEasy;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using RepoM.ActionMenu.Core;
-using RepoM.ActionMenu.Interface.UserInterface;
-using RepoM.Api;
 using RepoM.Api.Common;
 using RepoM.Api.Git;
 using RepoM.Api.IO;
@@ -63,6 +62,7 @@ public partial class DemoContextMenuSnapshotTests
     private static readonly Geometry _cursor = CreateCursor();
 
     [Fact]
+    [SuppressMessage("Major Code Smell", "S2699:Tests should include assertions", Justification = "The delegated method verifies the snapshots.")]
     public Task DemoMenu_ShouldMatchSnapshots() => _sta.RunAsync(DemoMenu_ShouldMatchSnapshotsOnStaAsync);
 
     [Fact]
