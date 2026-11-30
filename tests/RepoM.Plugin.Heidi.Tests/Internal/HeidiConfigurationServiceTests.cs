@@ -6,12 +6,12 @@ using System.Collections.Immutable;
 using System.IO;
 using System.IO.Abstractions;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 using FakeItEasy;
 using AwesomeAssertions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Reactive.Testing;
 using RepoM.Core.Plugin.Repository;
 using RepoM.Plugin.Heidi.Interface;
 using RepoM.Plugin.Heidi.Internal;
@@ -20,12 +20,13 @@ using VerifyTests;
 using VerifyXunit;
 using Xunit;
 
-public class HeidiConfigurationServiceTests
+public class HeidiConfigurationServiceTests : IDisposable
 {
     private const string FILENAME = "heidi.portable.txt";
     private const string PATH = @"C:\heidi\";
     private readonly string _fullFilename = Path.Combine(PATH, FILENAME);
     private readonly TimeSpan _initTimeout = TimeSpan.FromSeconds(30);
+    private readonly TestScheduler _scheduler = new();
 
     private readonly IFileSystem _fileSystem;
     private readonly IHeidiPortableConfigReader _configReader;
@@ -52,7 +53,7 @@ public class HeidiConfigurationServiceTests
         _heidiSettings = A.Fake<IHeidiSettings>();
         _repository = A.Fake<IRepository>();
         _heidiRepositoryExtractor = A.Fake<IHeidiRepositoryExtractor>();
-        _sut = new HeidiConfigurationService(NullLogger.Instance, _fileSystem, _configReader, _heidiRepositoryExtractor, _heidiSettings);
+        _sut = new HeidiConfigurationService(NullLogger.Instance, _fileSystem, _configReader, _heidiRepositoryExtractor, _heidiSettings, _scheduler);
 
         A.CallTo(() => _fileSystem.FileSystemWatcher.New(A<string>._, A<string>._)).Returns(_fileWatcher);
         A.CallTo(() => _heidiSettings.ConfigFilename).Returns(FILENAME);
@@ -164,11 +165,7 @@ public class HeidiConfigurationServiceTests
         // arrange
         A.CallTo(() => _configReader.ParseAsync(_fullFilename))
          .Returns(Task.FromResult(_heidiConfigurationResult));
-        var mre = new ManualResetEvent(false);
-        _sut.ConfigurationUpdated += (_, _) => mre.Set();
-
-        await _sut.InitializeAsync();
-        mre.WaitOne(_initTimeout);
+        await InitializeAndWaitAsync();
 
         // act
         ImmutableArray<HeidiSingleDatabaseConfiguration> result = _sut.GetAllDatabases();
@@ -181,8 +178,6 @@ public class HeidiConfigurationServiceTests
     public async Task GetByRepository_ShouldReturnDatabasesForSpecificRepository_WhenInitializationIsFinished()
     {
         // arrange
-        var mre = new ManualResetEvent(false);
-        _sut.ConfigurationUpdated += (_, _) => mre.Set();
         A.CallTo(() => _fileSystem.File.Exists(_fullFilename)).Returns(true);
         A.CallTo(() => _configReader.ParseAsync(_fullFilename))
          .Returns(Task.FromResult(_heidiConfigurationResult));
@@ -209,8 +204,7 @@ public class HeidiConfigurationServiceTests
 
              });
 
-        await _sut.InitializeAsync();
-        mre.WaitOne(_initTimeout);
+        await InitializeAndWaitAsync();
 
         // act
         IEnumerable<RepositoryHeidiConfiguration> result = _sut.GetByRepository(_repository);
@@ -232,14 +226,11 @@ public class HeidiConfigurationServiceTests
                  new(originKey, "http://github.com/coenm/Abcd.git"),
              ]);
 
-        var mre = new ManualResetEvent(false);
-        _sut.ConfigurationUpdated += (_, _) => mre.Set();
         A.CallTo(() => _fileSystem.File.Exists(_fullFilename)).Returns(true);
         A.CallTo(() => _configReader.ParseAsync(_fullFilename))
          .Returns(Task.FromResult(_heidiConfigurationResult));
 
-        await _sut.InitializeAsync();
-        mre.WaitOne(_initTimeout);
+        await InitializeAndWaitAsync();
 
         // act
         IEnumerable<RepositoryHeidiConfiguration> result = _sut.GetByRepository(_repository);
@@ -256,14 +247,11 @@ public class HeidiConfigurationServiceTests
     public async Task GetByKey_ShouldReturnEmpty_WhenKeyIsNullOrEmpty(string? key)
     {
         // arrange
-        var mre = new ManualResetEvent(false);
-        _sut.ConfigurationUpdated += (_, _) => mre.Set();
         A.CallTo(() => _fileSystem.File.Exists(_fullFilename)).Returns(true);
         A.CallTo(() => _configReader.ParseAsync(_fullFilename))
          .Returns(Task.FromResult(_heidiConfigurationResult));
 
-        await _sut.InitializeAsync();
-        mre.WaitOne(_initTimeout);
+        await InitializeAndWaitAsync();
 
         // act
         IEnumerable<RepositoryHeidiConfiguration> result = _sut.GetByKey(key!);
@@ -275,18 +263,14 @@ public class HeidiConfigurationServiceTests
     [Fact]
     public async Task InitializeAsync_ShouldReadHeidiFile_WhenFileExists()
     {
-        var mre = new ManualResetEvent(false);
-        _sut.ConfigurationUpdated += (_, _) => mre.Set();
         A.CallTo(() => _fileSystem.File.Exists(_fullFilename)).Returns(true);
         A.CallTo(() => _configReader.ParseAsync(_fullFilename))
          .Returns(Task.FromResult(_heidiConfigurationResult));
 
         // act
-        await _sut.InitializeAsync();
-        var updated = mre.WaitOne(_initTimeout);
+        await InitializeAndWaitAsync();
 
         // assert
-        updated.Should().BeTrue("we expect an event to happen.");
         A.CallTo(() => _fileSystem.FileSystemWatcher.New(A<string>._, A<string>._)).MustHaveHappened();
         A.CallTo(() => _configReader.ParseAsync(_fullFilename)).MustHaveHappenedOnceExactly();
     }
@@ -320,26 +304,25 @@ public class HeidiConfigurationServiceTests
     [Fact]
     public async Task Events_ShouldBeBundled_WhenHappeningWithinWindow()
     {
-        var mre = new AutoResetEvent(false);
-        _sut.ConfigurationUpdated += (_, _) => mre.Set();
         A.CallTo(() => _fileSystem.File.Exists(A<string>._)).Returns(true);
         A.CallTo(() => _configReader.ParseAsync(A<string>._))
          .ReturnsNextFromSequence(
              Task.FromResult(new List<HeidiSingleDatabaseConfiguration>()),
              Task.FromResult(_heidiConfigurationResult));
 
-        await _sut.InitializeAsync();
-        mre.WaitOne(_initTimeout);
+        await InitializeAndWaitAsync();
         Fake.ClearRecordedCalls(_configReader);
 
         // act
         _changeEventDummyFileSystemWatcher.Change(PATH, FILENAME);
-        await Task.Delay(100);
+        _scheduler.AdvanceBy(TimeSpan.FromMilliseconds(100).Ticks);
         _changeEventDummyFileSystemWatcher.Change(PATH, FILENAME);
-        await Task.Delay(100);
+        _scheduler.AdvanceBy(TimeSpan.FromMilliseconds(100).Ticks);
         _changeEventDummyFileSystemWatcher.Change(PATH, FILENAME);
 
-        await Task.Delay(TimeSpan.FromSeconds(10));
+        _scheduler.AdvanceBy(_sut.FileEventsThrottleTimeout.Ticks - 1);
+        A.CallTo(() => _configReader.ParseAsync(_fullFilename)).MustNotHaveHappened();
+        _scheduler.AdvanceBy(2);
 
         // assert
         A.CallTo(() => _configReader.ParseAsync(_fullFilename)).MustHaveHappenedOnceExactly();
@@ -348,22 +331,21 @@ public class HeidiConfigurationServiceTests
     [Fact]
     public async Task Dispose_ShouldRemoveSubscription()
     {
-        var mre = new AutoResetEvent(false);
-        _sut.ConfigurationUpdated += (_, _) => mre.Set();
         A.CallTo(() => _fileSystem.File.Exists(A<string>._)).Returns(true);
         A.CallTo(() => _configReader.ParseAsync(A<string>._))
          .Returns(Task.FromResult(new List<HeidiSingleDatabaseConfiguration>()));
 
-        await _sut.InitializeAsync();
-        mre.WaitOne(_initTimeout);
+        await InitializeAndWaitAsync();
         
         Fake.ClearRecordedCalls(_configReader);
 
         // act
+        _changeEventDummyFileSystemWatcher.Change(PATH, FILENAME);
+        _scheduler.AdvanceBy(TimeSpan.FromMilliseconds(100).Ticks);
         _sut.Dispose();
 
         _changeEventDummyFileSystemWatcher.Change(PATH, FILENAME);
-        await Task.Delay(TimeSpan.FromSeconds(10));
+        _scheduler.AdvanceBy(_sut.FileEventsThrottleTimeout.Ticks + 1);
 
         // assert
         A.CallTo(() => _configReader.ParseAsync(_fullFilename)).MustNotHaveHappened();
@@ -379,5 +361,23 @@ public class HeidiConfigurationServiceTests
 
         // assert
         act.Should().NotThrow();
+    }
+
+    public void Dispose() => _sut.Dispose();
+
+    private async Task InitializeAndWaitAsync()
+    {
+        var updated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnUpdated(object? sender, EventArgs args) => updated.TrySetResult();
+        _sut.ConfigurationUpdated += OnUpdated;
+        try
+        {
+            await _sut.InitializeAsync();
+            await updated.Task.WaitAsync(_initTimeout);
+        }
+        finally
+        {
+            _sut.ConfigurationUpdated -= OnUpdated;
+        }
     }
 }

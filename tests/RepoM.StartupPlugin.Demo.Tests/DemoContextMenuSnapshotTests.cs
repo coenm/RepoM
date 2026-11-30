@@ -65,6 +65,41 @@ public partial class DemoContextMenuSnapshotTests
     [Fact]
     public Task DemoMenu_ShouldMatchSnapshots() => _sta.RunAsync(DemoMenu_ShouldMatchSnapshotsOnStaAsync);
 
+    [Fact]
+    public Task MenuSnapshots_ShouldIgnorePopupScreenOffsets() => _sta.RunAsync(() =>
+    {
+        BitmapSource window = BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgra32, null, new byte[] { 20, 20, 20, 255 }, 4);
+        BitmapSource menu = BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgra32, null, new byte[] { 80, 80, 80, 255 }, 4);
+        BitmapSource submenu = BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgra32, null, new byte[] { 160, 160, 160, 255 }, 4);
+        Point anchor = new(200, 200);
+        Layer[] first =
+        [
+            new(window, new Rect(0, 0, 300, 300)),
+            new(menu, new Rect(100, 100, 100, 100)),
+            new(submenu, new Rect(20, 120, 80, 60)),
+            new(submenu, new Rect(-40, 135, 60, 40)),
+        ];
+        Layer[] shifted =
+        [
+            first[0],
+            first[1] with { Bounds = new Rect(37, 70, 100, 100) },
+            first[2] with { Bounds = new Rect(150, 100, 80, 60) },
+            first[3] with { Bounds = new Rect(230, 120, 60, 40) },
+        ];
+
+        IReadOnlyList<Layer> expected = NormalizeMenuLayers(first, anchor, [new Point(110, 120), new Point(30, 135)]);
+        IReadOnlyList<Layer> actual = NormalizeMenuLayers(shifted, anchor, [new Point(47, 90), new Point(160, 115)]);
+
+        Assert.Equal(expected.Select(layer => layer.Bounds), actual.Select(layer => layer.Bounds));
+        Assert.Equal(new Rect(100, 100, 100, 100), actual[1].Bounds);
+        Assert.Equal(new Rect(20, 120, 80, 60), actual[2].Bounds);
+        Assert.Equal(new Rect(-40, 135, 60, 40), actual[3].Bounds);
+        Assert.Equal(
+            EncodePng(Compose(expected, GetBounds(expected), background: null, cursor: null)),
+            EncodePng(Compose(actual, GetBounds(actual), background: null, cursor: null)));
+        return Task.CompletedTask;
+    });
+
     private async Task DemoMenu_ShouldMatchSnapshotsOnStaAsync()
     {
         using var alignment = new LeftOpeningMenus();
@@ -146,6 +181,7 @@ public partial class DemoContextMenuSnapshotTests
 
         await session.SettleAsync();
         IReadOnlyList<Layer> layers = await session.CaptureStableLayersAsync(expectContextMenu: true);
+        layers = session.NormalizeMenuLayers(layers);
         return Compose(layers, GetBounds(layers), background: null, cursor: null);
     }
 
@@ -357,6 +393,38 @@ public partial class DemoContextMenuSnapshotTests
     private readonly record struct Layer(BitmapSource Image, Rect Bounds);
 
     private readonly record struct VideoFrame(IReadOnlyList<Layer> Layers, Point Cursor, string? KeyLabel, ushort Delay);
+
+    private static IReadOnlyList<Layer> NormalizeMenuLayers(
+        IReadOnlyList<Layer> captured, Point anchor, IReadOnlyList<Point> submenuItems)
+    {
+        var result = captured.ToArray();
+        Rect menu = captured[1].Bounds;
+        result[1] = captured[1] with
+        {
+            Bounds = new Rect(
+                Math.Round(anchor.X - menu.Width), Math.Round(anchor.Y - menu.Height),
+                menu.Width, menu.Height),
+        };
+
+        for (var i = 0; i < submenuItems.Count; i++)
+        {
+            int parentIndex = i + 1;
+            int submenuIndex = i + 2;
+            Rect parent = captured[parentIndex].Bounds;
+            Rect normalizedParent = result[parentIndex].Bounds;
+            Rect submenu = captured[submenuIndex].Bounds;
+            result[submenuIndex] = captured[submenuIndex] with
+            {
+                Bounds = new Rect(
+                    normalizedParent.Left - submenu.Width,
+                    Math.Round(normalizedParent.Top + submenuItems[i].Y - parent.Top),
+                    submenu.Width,
+                    submenu.Height),
+            };
+        }
+
+        return result;
+    }
 
     private sealed class MenuCaptureInterruptedException()
         : InvalidOperationException("The repository context menu closed before the capture finished.");
@@ -587,6 +655,10 @@ public partial class DemoContextMenuSnapshotTests
 
         public Point CenterOf(FrameworkElement element) =>
             ToWindow(element, new Point(element.ActualWidth * 0.4, element.ActualHeight / 2));
+
+        public IReadOnlyList<Layer> NormalizeMenuLayers(IReadOnlyList<Layer> layers) =>
+            DemoContextMenuSnapshotTests.NormalizeMenuLayers(
+                layers, ClickPoint, _openedSubmenus.Select(submenu => ToWindow(submenu.Item, new Point(0, 0))).ToArray());
 
         public ValueTask DisposeAsync()
         {

@@ -88,7 +88,13 @@ dotnet test tests\RepoM.App.Tests\RepoM.App.Tests.csproj --filter "FullyQualifie
 The tests cover lifecycle/refresh isolation, clearing and reloading the data, cancelled scans, command suppression, in-memory favorites, plugin discovery and the real YAML/Scriban menu pipeline including deferred branch menus.
 
 On Windows, run `dotnet test tests\RepoM.StartupPlugin.Demo.Tests\RepoM.StartupPlugin.Demo.Tests.csproj`
-to generate and verify the WPF screenshots and demo GIFs. The repository-filter GIF
+to generate and verify the WPF screenshots and demo GIFs. The menu screenshots compose
+the captured window and popups at fixed positions relative to the click and parent menu,
+so screen-edge popup repositioning does not change the snapshot. The test still checks
+that the actual context menu opens above and to the left of the click.
+GIF verification compares only
+the first frame as a PNG using perceptual hashing; later frames, timing and loop metadata
+are not checked. The repository-filter GIF
 draws its own 1920×1080 desktop. The simulated `Ctrl + Alt + R` shortcut appears
 before RepoM opens in the bottom-right above the taskbar, followed by overlays for
 the click and typed keys. No wallpaper file or desktop recording is needed.

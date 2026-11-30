@@ -21,6 +21,7 @@ internal sealed class HeidiConfigurationService : IHeidiConfigurationService, ID
     private readonly IHeidiPortableConfigReader _reader;
     private readonly IHeidiRepositoryExtractor _repositoryExtractor;
     private readonly IHeidiSettings _settings;
+    private readonly IScheduler _scheduler;
     private IFileSystemWatcher? _fileWatcher;
     private IDisposable? _eventSubscription;
     private Dictionary<string, List<RepositoryHeidiConfiguration>> _repositoryHeidiConfigs = new();
@@ -36,12 +37,24 @@ internal sealed class HeidiConfigurationService : IHeidiConfigurationService, ID
         IHeidiPortableConfigReader reader,
         IHeidiRepositoryExtractor repositoryExtractor,
         IHeidiSettings settings)
+        : this(logger, fileSystem, reader, repositoryExtractor, settings, Scheduler.Default)
+    {
+    }
+
+    internal HeidiConfigurationService(
+        ILogger logger,
+        IFileSystem fileSystem,
+        IHeidiPortableConfigReader reader,
+        IHeidiRepositoryExtractor repositoryExtractor,
+        IHeidiSettings settings,
+        IScheduler scheduler)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _fileSystem = fileSystem ?? throw new ArgumentNullException(nameof(fileSystem));
         _reader = reader ?? throw new ArgumentNullException(nameof(reader));
         _repositoryExtractor = repositoryExtractor ?? throw new ArgumentNullException(nameof(repositoryExtractor));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+        _scheduler = scheduler ?? throw new ArgumentNullException(nameof(scheduler));
     }
 
     public Task InitializeAsync()
@@ -54,9 +67,9 @@ internal sealed class HeidiConfigurationService : IHeidiConfigurationService, ID
             _fileWatcher.EnableRaisingEvents = true;
             _eventSubscription = Observable
                 .FromEventPattern<FileSystemEventArgs>(_fileWatcher, nameof(_fileWatcher.Changed))
-                .ObserveOn(Scheduler.Default)
+                .ObserveOn(_scheduler)
                 .Select(e => e.EventArgs)
-                .Throttle(FileEventsThrottleTimeout)
+                .Throttle(FileEventsThrottleTimeout, _scheduler)
                 .Subscribe(OnFileUpdate);
 
             Task.Run(() => OnFileUpdate(new FileSystemEventArgs(WatcherChangeTypes.Changed, _settings.ConfigPath, _settings.ConfigFilename)));

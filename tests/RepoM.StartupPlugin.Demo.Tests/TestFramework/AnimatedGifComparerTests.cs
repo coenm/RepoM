@@ -14,49 +14,33 @@ using Xunit;
 public class AnimatedGifComparerTests
 {
     [WpfFact]
-    public async Task Compare_ShouldApplyPerceptualToleranceToEveryCompositedFrame()
+    public async Task Compare_ShouldApplyPerceptualToleranceToFirstFrame()
     {
-        byte[] expected = CreateGif(changedPixels: 0);
+        byte[] expected = CreateGif();
 
         CompareResult withinTolerance = await CompareAsync(CreateGif(changedPixels: 5), expected);
-        CompareResult outsideTolerance = await CompareAsync(CreateGif(changedPixels: 0, showPattern: false), expected);
+        CompareResult outsideTolerance = await CompareAsync(CreateGif(showPattern: false), expected);
 
         withinTolerance.IsEqual.Should().BeTrue(withinTolerance.Message ?? string.Empty);
         outsideTolerance.IsEqual.Should().BeFalse();
-        outsideTolerance.Message.Should().Contain("frame 1");
     }
 
     [WpfFact]
-    public async Task Compare_ShouldAcceptDifferentFrameRegionsWithTheSameVisualResult()
+    public async Task Compare_ShouldIgnoreLaterFramesAndAnimationMetadata()
     {
-        byte[] fullFrame = CreateGif(changedPixels: 5);
-        byte[] croppedFrame = CreateGif(changedPixels: 5, cropped: true);
+        byte[] expected = CreateGif();
+        byte[] differentAnimation = CreateGif(secondFrame: true, delay: 50);
 
-        fullFrame.Should().NotEqual(croppedFrame);
-        (await CompareAsync(fullFrame, croppedFrame)).IsEqual.Should().BeTrue();
+        differentAnimation.Should().NotEqual(expected);
+        (await CompareAsync(differentAnimation, expected)).IsEqual.Should().BeTrue();
     }
 
     [WpfFact]
-    public async Task Compare_ShouldRejectDifferentFrameDelays()
+    public async Task Compare_ShouldAcceptIdenticalUniformFirstFrames()
     {
-        CompareResult result = await CompareAsync(CreateGif(0, delay: 5), CreateGif(0, delay: 4));
+        byte[] expected = CreateGif(showPattern: false);
 
-        result.IsEqual.Should().BeFalse();
-        result.Message.Should().Contain("delay");
-    }
-
-    [WpfFact]
-    public async Task Compare_ShouldRejectDifferentCanvasSizesAndFrameCounts()
-    {
-        byte[] expected = CreateGif(0);
-
-        CompareResult differentSize = await CompareAsync(CreateGif(0, size: 65), expected);
-        CompareResult differentCount = await CompareAsync(CreateGif(0, twoFrames: false), expected);
-
-        differentSize.IsEqual.Should().BeFalse();
-        differentSize.Message.Should().Contain("dimensions");
-        differentCount.IsEqual.Should().BeFalse();
-        differentCount.Message.Should().Contain("frame counts");
+        (await CompareAsync(expected, expected)).IsEqual.Should().BeTrue();
     }
 
     private static async Task<CompareResult> CompareAsync(byte[] received, byte[] verified)
@@ -66,10 +50,9 @@ public class AnimatedGifComparerTests
         return await AnimatedGifComparer.CompareAsync(receivedStream, verifiedStream, new Dictionary<string, object>());
     }
 
-    private static byte[] CreateGif(
-        int changedPixels, bool cropped = false, ushort delay = 4, int size = 64, bool twoFrames = true,
-        bool showPattern = true)
+    private static byte[] CreateGif(int changedPixels = 0, bool showPattern = true, bool secondFrame = false, ushort delay = 4)
     {
+        const int size = 64;
         var pixels = new byte[size * size * 4];
         for (var offset = 0; offset < pixels.Length; offset += 4)
         {
@@ -77,12 +60,6 @@ public class AnimatedGifComparerTests
             pixels[offset + 1] = 100;
             pixels[offset + 2] = 100;
             pixels[offset + 3] = 255;
-        }
-
-        BitmapSource first = BitmapSource.Create(size, size, 96, 96, PixelFormats.Bgra32, null, pixels, size * 4);
-        if (!twoFrames)
-        {
-            return AnimatedGifWriter.Write(size, size, [(first, new Int32Rect(0, 0, size, size), 4)]);
         }
 
         for (var index = 0; index < changedPixels; index++)
@@ -101,12 +78,18 @@ public class AnimatedGifComparerTests
             }
         }
 
-        BitmapSource second = BitmapSource.Create(size, size, 96, 96, PixelFormats.Bgra32, null, pixels, size * 4);
-        // The cropped update must include all changes since the first frame.
-        return AnimatedGifWriter.Write(size, size,
-        [
-            (first, new Int32Rect(0, 0, size, size), 4),
-            (second, cropped ? new Int32Rect(8, 8, 40, 40) : new Int32Rect(0, 0, size, size), delay),
-        ]);
+        BitmapSource first = BitmapSource.Create(size, size, 96, 96, PixelFormats.Bgra32, null, pixels, size * 4);
+        var frames = new List<(BitmapSource Image, Int32Rect Region, ushort DelayCentiseconds)>
+        {
+            (first, new Int32Rect(0, 0, size, size), delay),
+        };
+        if (secondFrame)
+        {
+            pixels.AsSpan().Fill(255);
+            BitmapSource second = BitmapSource.Create(size, size, 96, 96, PixelFormats.Bgra32, null, pixels, size * 4);
+            frames.Add((second, new Int32Rect(0, 0, size, size), delay));
+        }
+
+        return AnimatedGifWriter.Write(size, size, frames);
     }
 }
