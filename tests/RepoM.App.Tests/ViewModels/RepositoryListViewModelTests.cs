@@ -132,7 +132,8 @@ public class RepositoryListViewModelTests
                 release.SetException(error);
                 foreach (Task<IReadOnlyList<IRepositoryMenuEntryViewModel>> task in tasks)
                 {
-                    (await Assert.ThrowsAsync<InvalidOperationException>(async () => await task)).Should().BeSameAs(error);
+                    Func<Task> act = async () => await task;
+                    (await act.Should().ThrowExactlyAsync<InvalidOperationException>()).Which.Should().BeSameAs(error);
                 }
             }
             else
@@ -167,7 +168,8 @@ public class RepositoryListViewModelTests
             await started.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
             var opening = sut.CreateContextMenuEntriesAsync(cancellation.Token);
             cancellation.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await opening.WaitAsync(TimeSpan.FromSeconds(2), CancellationToken.None));
+            Func<Task> act = async () => await opening.WaitAsync(TimeSpan.FromSeconds(2), CancellationToken.None);
+            await act.Should().ThrowAsync<OperationCanceledException>();
         }
         finally
         {
