@@ -45,15 +45,37 @@ public class AcrylicContextMenu : ContextMenu
 
             if (parent is Border border)
             {
-                border.Background = hasSurface ? Brushes.Transparent : Background;
-                border.BorderBrush = hasSurface ? Brushes.Transparent : BorderBrush;
-                border.BorderThickness = hasSurface ? new Thickness(0) : BorderThickness;
-                border.Padding = hasSurface ? new Thickness(0) : new Thickness(0, 4, 0, 4);
-                border.CornerRadius = new CornerRadius(2);
+                if (hasSurface)
+                {
+                    ApplyTransparentBorderStyle(border);
+                }
+                else
+                {
+                    ApplySurfaceBorderStyle(border);
+                }
+
                 hasSurface = true;
             }
 
             parent = VisualTreeHelper.GetParent(parent);
         }
+    }
+
+    private void ApplySurfaceBorderStyle(Border border)
+    {
+        border.Background = Background;
+        border.BorderBrush = BorderBrush;
+        border.BorderThickness = BorderThickness;
+        border.Padding = new Thickness(0, 4, 0, 4);
+        border.CornerRadius = new CornerRadius(2);
+    }
+
+    private static void ApplyTransparentBorderStyle(Border border)
+    {
+        border.Background = Brushes.Transparent;
+        border.BorderBrush = Brushes.Transparent;
+        border.BorderThickness = new Thickness(0);
+        border.Padding = new Thickness(0);
+        border.CornerRadius = new CornerRadius(2);
     }
 }

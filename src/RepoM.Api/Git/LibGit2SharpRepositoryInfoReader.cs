@@ -19,6 +19,10 @@ using RepoM.Core.Repositories.Reading;
 [ExcludeFromCodeCoverage]
 public class LibGit2SharpRepositoryInfoReader : IRepositoryInfoReader
 {
+    private const string FAILED_OUTCOME = "failed";
+    private const string CANCELLED_OUTCOME = "cancelled";
+    private const string COMPLETED_OUTCOME = "completed";
+
     private readonly IRepositoryTagsFactory _resolver;
     private readonly ILogger _logger;
     private readonly IGitCommander _gitCommander;
@@ -40,7 +44,7 @@ public class LibGit2SharpRepositoryInfoReader : IRepositoryInfoReader
 
         var readId = Guid.NewGuid();
         var timer = Stopwatch.StartNew();
-        var outcome = "failed";
+        var outcome = FAILED_OUTCOME;
         try
         {
             var repoPath = ReadStage(() => LibGit2Sharp.Repository.Discover(path), readId, path, "discover", 0, ct);
@@ -56,21 +60,21 @@ public class LibGit2SharpRepositoryInfoReader : IRepositoryInfoReader
             if (result != null)
             {
                 var tagsTimer = Stopwatch.StartNew();
-                var tagsOutcome = "failed";
+                var tagsOutcome = FAILED_OUTCOME;
                 try
                 {
                     var tempAdapter = new RepoM.Core.Repositories.Adapters.RepositoryInfoAdapter(result);
                     result.Tags = (await _resolver.GetTagsAsync(tempAdapter).ConfigureAwait(false)).ToArray();
                     ct.ThrowIfCancellationRequested();
-                    tagsOutcome = "completed";
+                    tagsOutcome = COMPLETED_OUTCOME;
                 }
                 finally
                 {
                     LogReadStage(readId, path, "repom-tags", 0, tagsTimer,
-                        ct.IsCancellationRequested ? "cancelled" : tagsOutcome);
+                        ct.IsCancellationRequested ? CANCELLED_OUTCOME : tagsOutcome);
                 }
 
-                outcome = "completed";
+                outcome = COMPLETED_OUTCOME;
             }
             else
             {
@@ -81,7 +85,7 @@ public class LibGit2SharpRepositoryInfoReader : IRepositoryInfoReader
         }
         finally
         {
-            LogReadStage(readId, path, "total", 0, timer, ct.IsCancellationRequested ? "cancelled" : outcome);
+            LogReadStage(readId, path, "total", 0, timer, ct.IsCancellationRequested ? CANCELLED_OUTCOME : outcome);
         }
     }
 
@@ -114,7 +118,7 @@ public class LibGit2SharpRepositoryInfoReader : IRepositoryInfoReader
                 finally
                 {
                     LogReadStage(readId, path, "retry-delay", currentTry, timer,
-                        ct.IsCancellationRequested ? "cancelled" : "completed");
+                        ct.IsCancellationRequested ? CANCELLED_OUTCOME : COMPLETED_OUTCOME);
                 }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -147,19 +151,19 @@ public class LibGit2SharpRepositoryInfoReader : IRepositoryInfoReader
             {
                 workingDirectory = new DirectoryInfo(repo.Info.WorkingDirectory);
                 var statusTimer = Stopwatch.StartNew();
-                var statusOutcome = "failed";
+                var statusOutcome = FAILED_OUTCOME;
                 try
                 {
                     var output = await _gitCommander.CommandAsync(workingDirectory.FullName, ct,
                         "status", "--porcelain=v2", "--branch", "--ahead-behind", "-z", "--untracked-files=all", "--ignored=no",
                         "--no-renames", "--ignore-submodules=none").ConfigureAwait(false);
                     status = WorkingTreeStatus.Parse(output, ct);
-                    statusOutcome = "completed";
+                    statusOutcome = COMPLETED_OUTCOME;
                 }
                 finally
                 {
                     LogReadStage(readId, path, "status", attempt, statusTimer,
-                        ct.IsCancellationRequested ? "cancelled" : statusOutcome);
+                        ct.IsCancellationRequested ? CANCELLED_OUTCOME : statusOutcome);
                 }
 
                 ct.ThrowIfCancellationRequested();
@@ -269,16 +273,16 @@ public class LibGit2SharpRepositoryInfoReader : IRepositoryInfoReader
     {
         ct.ThrowIfCancellationRequested();
         var timer = Stopwatch.StartNew();
-        var outcome = "failed";
+        var outcome = FAILED_OUTCOME;
         try
         {
             var result = read();
-            outcome = "completed";
+            outcome = COMPLETED_OUTCOME;
             return result;
         }
         finally
         {
-            LogReadStage(readId, path, stage, attempt, timer, ct.IsCancellationRequested ? "cancelled" : outcome);
+            LogReadStage(readId, path, stage, attempt, timer, ct.IsCancellationRequested ? CANCELLED_OUTCOME : outcome);
         }
     }
 
