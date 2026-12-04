@@ -1,0 +1,53 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="ARM" />
+    <Platform Name="ARM64" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Folder Name="/ActionMenu/">
+    <Project Path="src/RepoM.ActionMenu.CodeGen/RepoM.ActionMenu.CodeGen.csproj" />
+    <Project Path="src/RepoM.ActionMenu.Core/RepoM.ActionMenu.Core.csproj" />
+    <Project Path="src/RepoM.ActionMenu.Interface/RepoM.ActionMenu.Interface.csproj" />
+    <Project Path="tests/RepoM.ActionMenu.CodeGen.Tests/RepoM.ActionMenu.CodeGen.Tests.csproj" />
+    <Project Path="tests/RepoM.ActionMenu.CodeGenDummyLibrary/RepoM.ActionMenu.CodeGenDummyLibrary.csproj" />
+    <Project Path="tests/RepoM.ActionMenu.Core.TestLib/RepoM.ActionMenu.Core.TestLib.csproj" />
+    <Project Path="tests/RepoM.ActionMenu.Core.Tests/RepoM.ActionMenu.Core.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Modules/">
+    <Project Path="src/RepoM.Plugin.AzureDevOps/RepoM.Plugin.AzureDevOps.csproj" />
+    <Project Path="src/RepoM.Plugin.Clipboard/RepoM.Plugin.Clipboard.csproj" />
+    <Project Path="src/RepoM.Plugin.Heidi/RepoM.Plugin.Heidi.csproj" />
+    <Project Path="src/RepoM.Plugin.LuceneQueryParser/RepoM.Plugin.LuceneQueryParser.csproj" />
+    <Project Path="src/RepoM.Plugin.SonarCloud/RepoM.Plugin.SonarCloud.csproj" />
+    <Project Path="src/RepoM.Plugin.Statistics/RepoM.Plugin.Statistics.csproj" />
+    <Project Path="src/RepoM.Plugin.WebBrowser/RepoM.Plugin.WebBrowser.csproj" />
+    <Project Path="src/RepoM.Plugin.WindowsExplorerGitInfo/RepoM.Plugin.WindowsExplorerGitInfo.csproj" />
+    <Project Path="tests/RepoM.Plugin.AzureDevOps.Tests/RepoM.Plugin.AzureDevOps.Tests.csproj" />
+    <Project Path="tests/RepoM.Plugin.Clipboard.Tests/RepoM.Plugin.Clipboard.Tests.csproj" />
+    <Project Path="tests/RepoM.Plugin.Heidi.Tests/RepoM.Plugin.Heidi.Tests.csproj" />
+    <Project Path="tests/RepoM.Plugin.LuceneQueryParser.Tests/RepoM.Plugin.LuceneQueryParser.Tests.csproj" />
+    <Project Path="tests/RepoM.Plugin.Misc.Tests/RepoM.Plugin.Misc.Tests.csproj" />
+    <Project Path="tests/RepoM.Plugin.SonarCloud.Tests/RepoM.Plugin.SonarCloud.Tests.csproj" />
+    <Project Path="tests/RepoM.Plugin.Statistics.Tests/RepoM.Plugin.Statistics.Tests.csproj" />
+    <Project Path="tests/RepoM.Plugin.WebBrowser.Tests/RepoM.Plugin.WebBrowser.Tests.csproj" />
+    <Project Path="tests/RepoM.Plugin.WindowsExplorerGitInfo.Tests/RepoM.Plugin.WindowsExplorerGitInfo.Tests.csproj" />
+  </Folder>
+  <Folder Name="/StartupPlugin/">
+    <Project Path="src/RepoM.StartupPlugin.Demo/RepoM.StartupPlugin.Demo.csproj" />
+    <Project Path="src/RepoM.StartupPlugin.WorktreePreview/RepoM.StartupPlugin.WorktreePreview.csproj" />
+    <Project Path="tests/RepoM.StartupPlugin.Demo.Tests/RepoM.StartupPlugin.Demo.Tests.csproj" />
+    <Project Path="tests/RepoM.StartupPlugin.WorktreePreview.Tests/RepoM.StartupPlugin.WorktreePreview.Tests.csproj" />
+  </Folder>
+  <Project Path="src/RepoM.Api/RepoM.Api.csproj" />
+  <Project Path="src/RepoM.App/RepoM.App.csproj" />
+  <Project Path="src/RepoM.Core.Plugin/RepoM.Core.Plugin.csproj" />
+  <Project Path="src/RepoM.Core.Repositories/RepoM.Core.Repositories.csproj" />
+  <Project Path="src/RepoM.Core.StartupPlugin/RepoM.Core.StartupPlugin.csproj" />
+  <Project Path="src/RepoM.UI/RepoM.UI.csproj" />
+  <Project Path="tests/RepoM.Api.Tests/RepoM.Api.Tests.csproj" />
+  <Project Path="tests/RepoM.App.Tests/RepoM.App.Tests.csproj" />
+  <Project Path="tests/RepoM.Core.Repositories.Tests/RepoM.Core.Repositories.Tests.csproj" />
+  <Project Path="tests/SystemTests/SystemTests.csproj" />
+</Solution>

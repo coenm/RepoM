@@ -20,13 +20,15 @@ If you recognise this introduction you might be right. RepoM is a fork of the po
 
 The hub provides a quick overview of your repositories including their current branch, a short status information, and optionally some provided tags. Additionally, it offers some shortcuts like revealing a repository in the Windows Explorer, opening a command line tool in a given repository, checking out git branches and lots of other predefined or customizable actions.
 
-![Screenshot](https://raw.githubusercontent.com/awaescher/RepoZ/master/_doc/RepoZ-ReadMe-UI-Both.png)
+![RepoM with the repository context menu in dark and light themes](tests/RepoM.StartupPlugin.Demo.Tests/DemoContextMenuSnapshotTests.Repository.DarkLight.verified.png)
 
 If you are working on different git repositories throughout the day, you might find yourself wasting time by permanently switching over from one repository to another. If you are like me, you tend to keep all those windows open to be reused later, ending up on a window list which has to be looped through all the time.
 
-With RepoM, you can instantly jump into a given repository with a file browser or command prompt. This is shown in the following gif.
+With RepoM, you can instantly jump into a given repository with a file browser or command prompt, or use git actions such as checking out a branch. This is shown in the following animation.
 
-![Navigation](https://raw.githubusercontent.com/awaescher/RepoZ/master/_doc/QuickNavigation.gif)
+![Navigating the context menu](tests/RepoM.StartupPlugin.Demo.Tests/DemoContextMenuSnapshotTests.Filter.Dark.verified.gif)
+
+![Navigating the context menu](tests/RepoM.StartupPlugin.Demo.Tests/DemoContextMenuSnapshotTests.Video.Dark.verified.gif)
 
 For Windows, use the hotkeys <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd> to show RepoM.
 
@@ -82,7 +84,7 @@ To change the app settings location, you can
   }
 }
 ```
-<sup><a href='/tests/RepoM.App.Tests/ConfigBasedAppDataPathProviderFactoryTest.cs#L20-L26' title='Snippet source file'>snippet source</a> | <a href='#snippet-appsettings_appsettings_path_relative' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/tests/RepoM.App.Tests/ConfigBasedAppDataPathProviderFactoryTest.cs#L19-L25' title='Snippet source file'>snippet source</a> | <a href='#snippet-appsettings_appsettings_path_relative' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 - start RepoM using the commandline argument `--App:AppSettingsPath '<absolute or relative path here>'`.
@@ -104,6 +106,15 @@ RepoM uses plugins to extend functionality. At this moment, when a plugin is ava
   - [WebBrowser](docs/plugin_repom.plugin.webbrowser.generated.md)
   - [WindowsExplorerGitInfo](docs/plugin_repom.plugin.windowsexplorergitinfo.generated.md)
   
+## Build from source
+
+On Windows, use the SDK specified in [global.json](global.json) to build and test [RepoM.slnx](RepoM.slnx):
+
+```powershell
+dotnet build RepoM.slnx
+dotnet test RepoM.slnx --no-build
+```
+
 ## Credits
 
 RepoM is a fork of [RepoZ](https://github.com/awaescher/RepoZ), which was created by [Andreas Wäscher](https://github.com/awaescher).
