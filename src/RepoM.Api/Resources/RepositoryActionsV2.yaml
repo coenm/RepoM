@@ -51,7 +51,9 @@ context:
     is_work_repository = remotes_contain("My-Work");
     is_github_repository = remotes_contain("github.com");
 
-    solution_files = file.find_files(repository.linux_path, "*.sln");
+    sln_files = file.find_files(repository.linux_path, "*.sln");
+    slnx_files = file.find_files(repository.linux_path, "*.slnx");
+    solution_files = array.concat(sln_files, slnx_files);
     solution_file = array.first(solution_files);
     
     exe_vs_code = env.LocalAppData + "/Programs/Microsoft VS Code/code.exe";
@@ -104,13 +106,13 @@ action-menu:
   executable: '{{ env.WINDIR }}/System32/WindowsPowerShell/v1.0/powershell.exe'
   arguments: -executionpolicy bypass -noexit -command "Set-Location '{{ repository.linux_path }}'"
 
-# Open in visual studio when exactly one '.sln' file was found:
+# Open the only solution directly:
 - type: command@1
   name: Open in Visual Studio
   command: '{{ solution_file }}'
   active: array.size(solution_files) == 1
 
-# Otherwise, Visual studio folder with all '.sln' files when multiple sln files were found:
+# Offer a submenu when multiple solutions were found:
 - type: folder@1
   name: Open in Visual Studio
   active: array.size(solution_files) > 1

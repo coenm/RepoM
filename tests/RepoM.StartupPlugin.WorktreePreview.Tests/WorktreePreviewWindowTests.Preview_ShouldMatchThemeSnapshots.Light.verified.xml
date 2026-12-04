@@ -2,7 +2,7 @@
   ThemeMode="None"
   Title="{av:DynamicResource WorktreePreviewTitle}"
   Top="326"
-  Left="1050"
+  Left="1490"
   WindowStartupLocation="CenterScreen"
   Background="{av:DynamicResource PreviewBackground}"
   Foreground="{av:DynamicResource PreviewForeground}"

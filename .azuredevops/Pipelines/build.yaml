@@ -101,7 +101,7 @@ stages:
           displayName: 🛠️ DotNet Restore
           inputs:
             command: restore
-            projects: '**/*.csproj'
+            projects: 'RepoM.slnx'
 
         - template: Templates/prepare-code-analysis.yaml
 
@@ -109,7 +109,7 @@ stages:
           displayName: 🛠️ DotNet Build
           inputs:
             command: build
-            projects: '**/*.sln'
+            projects: 'RepoM.slnx'
             arguments: '--configuration $(BuildConfiguration)'
 
          # https://docs.microsoft.com/en-us/azure/devops/pipelines/ecosystems/dotnet-core?view=azure-devops&tabs=dotnetfive

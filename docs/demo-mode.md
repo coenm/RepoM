@@ -20,7 +20,7 @@ For a published build, pass the startup DLL next to `RepoM.exe`.
 - Repository commands are explicitly logged as simulated: no Git command, terminal or editor is launched.
 - Other plugins are not loaded in demo mode, so their modules and template integrations cannot start background work.
 
-The profile lives at `%LOCALAPPDATA%\RepoM\Demo`, independently of the normal profile and command-line profile overrides. Its sample action menu, sorting and filtering YAML files are reset on every demo startup. Appearance and quick-filter settings remain within this separate profile.
+The profile lives at `%LOCALAPPDATA%\RepoM\Demo`, independently of the normal profile and command-line profile overrides. Its sample action menu, sorting and filtering YAML files are reset on every demo startup. The menu entries are defined in [RepositoryActionsV2.yaml](../src/RepoM.StartupPlugin.Demo/Resources/RepositoryActionsV2.yaml); the screenshot and GIF tests render that same menu through the normal UI. Appearance and quick-filter settings remain within this separate profile.
 
 This is an isolated data mode, not an OS security sandbox. Ordinary application links (help, project website, and opening the settings directory) still work normally.
 

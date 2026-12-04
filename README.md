@@ -114,6 +114,15 @@ RepoM uses plugins to extend functionality. At this moment, when a plugin is ava
   - [WebBrowser](docs/plugin_repom.plugin.webbrowser.generated.md)
   - [WindowsExplorerGitInfo](docs/plugin_repom.plugin.windowsexplorergitinfo.generated.md)
   
+## Build from source
+
+On Windows, use the SDK specified in [global.json](global.json) to build and test [RepoM.slnx](RepoM.slnx):
+
+```powershell
+dotnet build RepoM.slnx
+dotnet test RepoM.slnx --no-build
+```
+
 ## Credits
 
 RepoM is a fork of [RepoZ](https://github.com/awaescher/RepoZ), which was created by [Andreas Wäscher](https://github.com/awaescher).

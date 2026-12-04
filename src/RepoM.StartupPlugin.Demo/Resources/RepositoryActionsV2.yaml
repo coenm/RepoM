@@ -1,22 +1,64 @@
+context:
+- type: load-file@1
+  filename: '{{ repository.path }}\RepoM.yaml'
+  enabled: 'file.file_exists(repository.path + "\\RepoM.yaml")'
+
+- type: evaluate-script@1
+  content: |-
+    pipeline_definitions = pipeline_definitions ?? []
+
 action-menu:
 - type: just-text@1
   name: '{{ repository.name }} - {{ repository.branch }}'
 - type: separator@1
 - type: command@1
-  name: Open in File Explorer (demo)
+  name: Open in File Explorer
   command: explorer.exe
   arguments: '"{{ repository.path }}"'
 - type: command@1
-  name: Open in Terminal (demo)
+  name: Open in Terminal
   command: wt.exe
   arguments: '-d "{{ repository.path }}"'
+- type: command@1
+  name: Open in Visual Studio
+  command: devenv.exe
+  arguments: '"{{ repository.path }}"'
+- type: command@1
+  name: Open in Visual Studio Code
+  command: code
+  arguments: '"{{ repository.path }}"'
+- type: executable@1
+  name: Open in Sourcetree
+  executable: 'C:/Program Files (x86)/Atlassian/Sourcetree Enterprise/SourceTree.exe'
+  arguments: -f "{{ repository.windows_path }}"
+  active: menu_items?.source_tree ?? true
+- type: separator@1
+- type: folder@1
+  name: Azure Devops
+  actions:
+  - type: just-text@1
+    name: No pipeline defined
+    active: 'array.size(pipeline_definitions) == 0'
+  - type: just-text@1
+    name: Pipeline
+    active: 'array.size(pipeline_definition) == 1'
+  # Multiple pipelines
+  - type: folder@1
+    name: Pipelines
+    active: 'array.size(pipeline_definitions) > 1'
+    actions:
+    - type: foreach@1
+      enumerable: pipeline_definitions
+      variable: pipeline
+      actions:
+      - type: just-text@1
+        name: '{{ pipeline.name }}'
+- type: separator@1
 - type: folder@1
   name: Git
   actions:
+  - type: browse-repository@1
   - type: git-fetch@1
   - type: git-pull@1
   - type: git-push@1
   - type: git-checkout@1
-- type: separator@1
-- type: just-text@1
-  name: 'Demo: external actions are simulated'
