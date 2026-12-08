@@ -54,6 +54,7 @@ using Xunit;
 [Collection(DemoWpfStaCollection.Name)]
 public partial class DemoContextMenuSnapshotTests
 {
+    private const int MENU_VIDEO_WIDTH = 900;
     private readonly DemoWpfStaFixture _sta;
 
     public DemoContextMenuSnapshotTests(DemoWpfStaFixture sta) => _sta = sta;
@@ -97,6 +98,23 @@ public partial class DemoContextMenuSnapshotTests
         Assert.Equal(
             EncodePng(Compose(expected, GetBounds(expected), background: null, cursor: null)),
             EncodePng(Compose(actual, GetBounds(actual), background: null, cursor: null)));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task MenuVideo_ShouldUseFixedWidthAndRejectOverflow() => _sta.RunAsync(() =>
+    {
+        BitmapSource image = BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgra32, null, new byte[] { 0, 0, 0, 255 }, 4);
+        Layer window = new(image, new Rect(0, 0, 515, 560));
+        Layer fittingMenu = new(image, new Rect(-385, 10, 200, 200));
+        Layer wideMenu = new(image, new Rect(-386, 10, 200, 200));
+
+        Rect canvas = GetMenuVideoCanvas([window, fittingMenu], window.Bounds);
+
+        Assert.Equal(new Rect(-385, 0, MENU_VIDEO_WIDTH, 560), canvas);
+        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
+            () => GetMenuVideoCanvas([window, wideMenu], window.Bounds));
+        Assert.Contains("900", exception.Message);
         return Task.CompletedTask;
     });
 
@@ -215,19 +233,22 @@ public partial class DemoContextMenuSnapshotTests
         session.List.SelectedItem = session.Repository;
         await session.OpenContextMenuAsync();
         await session.SettleAsync();
-        IReadOnlyList<Layer> menu = await session.CaptureStableLayersAsync(expectContextMenu: true);
+        IReadOnlyList<Layer> capturedMenu = await session.CaptureStableLayersAsync(expectContextMenu: true);
+        IReadOnlyList<Layer> menu = session.NormalizeMenuLayers(capturedMenu);
         AcrylicMenuItem gitItem = GetMenuItem(session.ContextMenu.Items, "Git");
-        Point git = session.CenterOf(gitItem);
+        Point git = NormalizeVideoPoint(session.CenterOf(gitItem), capturedMenu[1], menu[1]);
 
         await session.OpenSubmenuAsync(session.ContextMenu.Items, "Git", "Checkout");
         await session.SettleAsync();
-        IReadOnlyList<Layer> gitOpen = await session.CaptureStableLayersAsync(expectContextMenu: true);
-        Point checkout = session.CenterOf(GetMenuItem(gitItem.Items, "Checkout"));
+        IReadOnlyList<Layer> capturedGitOpen = await session.CaptureStableLayersAsync(expectContextMenu: true);
+        IReadOnlyList<Layer> gitOpen = session.NormalizeMenuLayers(capturedGitOpen);
+        Point checkout = NormalizeVideoPoint(session.CenterOf(GetMenuItem(gitItem.Items, "Checkout")), capturedGitOpen[2], gitOpen[2]);
 
         AcrylicMenuItem checkoutItem = await session.OpenSubmenuAsync(gitItem.Items, "Checkout", "main");
         await session.SettleAsync();
-        IReadOnlyList<Layer> checkoutOpen = await session.CaptureStableLayersAsync(expectContextMenu: true);
-        Point main = session.CenterOf(GetMenuItem(checkoutItem.Items, "main"));
+        IReadOnlyList<Layer> capturedCheckoutOpen = await session.CaptureStableLayersAsync(expectContextMenu: true);
+        IReadOnlyList<Layer> checkoutOpen = session.NormalizeMenuLayers(capturedCheckoutOpen);
+        Point main = NormalizeVideoPoint(session.CenterOf(GetMenuItem(checkoutItem.Items, "main")), capturedCheckoutOpen[3], checkoutOpen[3]);
 
         var frames = new List<VideoFrame> { new(idle, start, null, 80) };
         AddMove(frames, idle, start, click);
@@ -239,7 +260,7 @@ public partial class DemoContextMenuSnapshotTests
         AddMove(frames, checkoutOpen, checkout, main);
         frames.Add(new(checkoutOpen, main, null, 250));
 
-        Rect canvas = GetBounds(frames.SelectMany(frame => frame.Layers).ToList());
+        Rect canvas = GetMenuVideoCanvas(frames.SelectMany(frame => frame.Layers).ToList(), idle[0].Bounds);
         var gifFrames = new List<(BitmapSource Image, Int32Rect Region, ushort DelayCentiseconds)>();
         byte[]? previous = null;
         foreach (VideoFrame frame in frames)
@@ -256,6 +277,22 @@ public partial class DemoContextMenuSnapshotTests
         }
 
         return AnimatedGifWriter.Write((int)canvas.Width, (int)canvas.Height, gifFrames);
+    }
+
+    private static Point NormalizeVideoPoint(Point point, Layer captured, Layer normalized) =>
+        point + (normalized.Bounds.TopLeft - captured.Bounds.TopLeft);
+
+    private static Rect GetMenuVideoCanvas(IReadOnlyList<Layer> layers, Rect window)
+    {
+        Rect bounds = GetBounds(layers);
+        var canvas = new Rect(window.Right - MENU_VIDEO_WIDTH, bounds.Top, MENU_VIDEO_WIDTH, bounds.Height);
+        if (bounds.Left < canvas.Left || bounds.Right > canvas.Right)
+        {
+            throw new InvalidOperationException(
+                $"The menu video content ({bounds.Width}px) exceeds the fixed {MENU_VIDEO_WIDTH}px canvas.");
+        }
+
+        return canvas;
     }
 
     private static Int32Rect GetChangedRegion(byte[] previous, byte[] current, int width, int height)
