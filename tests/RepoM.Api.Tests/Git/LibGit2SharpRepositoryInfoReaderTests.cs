@@ -36,6 +36,7 @@ public sealed class LibGit2SharpRepositoryInfoReaderTests : IDisposable
     {
         LibGit2Sharp.Repository.Init(_directory.FullName);
         _sut = new LibGit2SharpRepositoryInfoReader(_tags, new ProcessExecutingGitCommander(_logger), _logger);
+        A.CallTo(() => _logger.IsEnabled(LogLevel.Information)).Returns(true);
         A.CallTo(() => _tags.GetTagsAsync(A<IRepository>._)).Returns(Task.FromResult<IEnumerable<string>>(["test-tag"]));
     }
 
