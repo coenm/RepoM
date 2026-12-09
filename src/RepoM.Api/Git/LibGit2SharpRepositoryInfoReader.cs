@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -288,10 +287,20 @@ public class LibGit2SharpRepositoryInfoReader : IRepositoryInfoReader
 
     private void LogReadStage(Guid readId, string path, string stage, int attempt, Stopwatch timer, string outcome)
     {
+        if (!_logger.IsEnabled(Microsoft.Extensions.Logging.LogLevel.Information))
+        {
+            return;
+        }
+
         _logger.LogInformation(
             "Repository read {ReadId} for {Path}: stage={Stage}; attempt={Attempt}; elapsed={ElapsedMs:F1} ms; outcome={Outcome}; backend={Backend}",
             readId, path, stage, attempt, timer.Elapsed.TotalMilliseconds, outcome,
-            stage == "status" ? "git-cli" : stage is "discover" or "open" or "head" or "branches" or "metadata" ? "libgit2sharp" : "repom");
+            stage switch
+            {
+                "status" => "git-cli",
+                "discover" or "open" or "head" or "branches" or "metadata" => "libgit2sharp",
+                _ => "repom",
+            });
     }
 
     private static string[] ReadAllBranches(string repoPath)

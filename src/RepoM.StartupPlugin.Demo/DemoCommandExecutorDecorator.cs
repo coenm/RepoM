@@ -14,11 +14,17 @@ public sealed class DemoCommandExecutorDecorator<TCommand> : ICommandExecutor<TC
     public DemoCommandExecutorDecorator(Func<ICommandExecutor<TCommand>> decoratee, ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(decoratee);
+        _ = decoratee;
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
     public void Execute(IRepository repository, TCommand action)
     {
+        if (!_logger.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+        
         _logger.LogInformation("Demo: simulated {Command} for {Repository}; no external action was performed.",
             typeof(TCommand).Name, repository.Name);
     }
