@@ -1,10 +1,10 @@
 steps:
 
-- task: SonarCloudAnalyze@3
+- task: SonarCloudAnalyze@4
   displayName: ⚙️ Run Code Analysis
   condition: and(succeeded(), or( ne(variables['Build.Reason'], 'PullRequest'), eq(variables['System.PullRequest.IsFork'], 'false') ))
 
-- task: SonarCloudPublish@3
+- task: SonarCloudPublish@4
   displayName: 📢 Publish Quality Gate Result
   condition: and(succeeded(), or( ne(variables['Build.Reason'], 'PullRequest'), eq(variables['System.PullRequest.IsFork'], 'false') ))
 

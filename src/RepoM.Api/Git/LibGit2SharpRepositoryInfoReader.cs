@@ -2,6 +2,7 @@ namespace RepoM.Api.Git;
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
@@ -10,52 +11,84 @@ using System.Threading.Tasks;
 using LibGit2Sharp;
 using Microsoft.Extensions.Logging;
 using RepoM.Api.IO.ModuleBasedRepositoryActionProvider;
+using CliCommandException = RepoM.Api.Git.ProcessExecution.GitCommandException;
 using RepoM.Core.Repositories.Model;
 using RepoM.Core.Repositories.Reading;
 
 [ExcludeFromCodeCoverage]
 public class LibGit2SharpRepositoryInfoReader : IRepositoryInfoReader
 {
+    private const string FAILED_OUTCOME = "failed";
+    private const string CANCELLED_OUTCOME = "cancelled";
+    private const string COMPLETED_OUTCOME = "completed";
+
     private readonly IRepositoryTagsFactory _resolver;
     private readonly ILogger _logger;
+    private readonly IGitCommander _gitCommander;
 
-    public LibGit2SharpRepositoryInfoReader(IRepositoryTagsFactory resolver, ILogger logger)
+    public LibGit2SharpRepositoryInfoReader(IRepositoryTagsFactory resolver, IGitCommander gitCommander, ILogger logger)
     {
         _resolver = resolver ?? throw new ArgumentNullException(nameof(resolver));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _gitCommander = gitCommander ?? throw new ArgumentNullException(nameof(gitCommander));
     }
 
     public async Task<RepositoryInfo?> ReadAsync(string path, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         if (string.IsNullOrEmpty(path))
         {
             return null;
         }
 
-        var repoPath = LibGit2Sharp.Repository.Discover(path);
-        if (string.IsNullOrEmpty(repoPath))
+        var readId = Guid.NewGuid();
+        var timer = Stopwatch.StartNew();
+        var outcome = FAILED_OUTCOME;
+        try
         {
-            _logger.LogWarning("Could not Discover git repo in path {Path}", path);
-            return null;
-        }
+            var repoPath = ReadStage(() => LibGit2Sharp.Repository.Discover(path), readId, path, "discover", 0, ct);
+            ct.ThrowIfCancellationRequested();
+            if (string.IsNullOrEmpty(repoPath))
+            {
+                _logger.LogWarning("Could not Discover git repo in path {Path}", path);
+                return null;
+            }
 
-        RepositoryInfo? result = await ReadWithRetries(repoPath, 3).ConfigureAwait(false);
-        if (result != null)
-        {
-            // Create a temporary adapter to pass to the tags resolver
-            var tempAdapter = new RepoM.Core.Repositories.Adapters.RepositoryInfoAdapter(result);
-            var tags = (await _resolver.GetTagsAsync(tempAdapter).ConfigureAwait(false)).ToArray();
-            result.Tags = tags;
-        }
-        else
-        {
-            _logger.LogWarning("Could not read git repo in path {Path}", repoPath);
-        }
+            RepositoryInfo? result = await ReadWithRetries(repoPath, 3, readId, path, ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            if (result != null)
+            {
+                var tagsTimer = Stopwatch.StartNew();
+                var tagsOutcome = FAILED_OUTCOME;
+                try
+                {
+                    var tempAdapter = new RepoM.Core.Repositories.Adapters.RepositoryInfoAdapter(result);
+                    result.Tags = (await _resolver.GetTagsAsync(tempAdapter).ConfigureAwait(false)).ToArray();
+                    ct.ThrowIfCancellationRequested();
+                    tagsOutcome = COMPLETED_OUTCOME;
+                }
+                finally
+                {
+                    LogReadStage(readId, path, "repom-tags", 0, tagsTimer,
+                        ct.IsCancellationRequested ? CANCELLED_OUTCOME : tagsOutcome);
+                }
 
-        return result;
+                outcome = COMPLETED_OUTCOME;
+            }
+            else
+            {
+                _logger.LogWarning("Could not read git repo in path {Path}", repoPath);
+            }
+
+            return result;
+        }
+        finally
+        {
+            LogReadStage(readId, path, "total", 0, timer, ct.IsCancellationRequested ? CANCELLED_OUTCOME : outcome);
+        }
     }
 
-    private async Task<RepositoryInfo?> ReadWithRetries(string repoPath, int maxRetries)
+    private async Task<RepositoryInfo?> ReadWithRetries(string repoPath, int maxRetries, Guid readId, string path, CancellationToken ct)
     {
         RepositoryInfo? info = null;
         var currentTry = 1;
@@ -64,7 +97,8 @@ public class LibGit2SharpRepositoryInfoReader : IRepositoryInfoReader
         {
             try
             {
-                info = ReadInternal(repoPath);
+                ct.ThrowIfCancellationRequested();
+                info = await ReadInternalAsync(repoPath, readId, path, currentTry, ct).ConfigureAwait(false);
             }
             catch (LockedFileException e)
             {
@@ -75,7 +109,20 @@ public class LibGit2SharpRepositoryInfoReader : IRepositoryInfoReader
                     throw;
                 }
 
-                await Task.Delay(500).ConfigureAwait(false);
+                var timer = Stopwatch.StartNew();
+                try
+                {
+                    await Task.Delay(500, ct).ConfigureAwait(false);
+                }
+                finally
+                {
+                    LogReadStage(readId, path, "retry-delay", currentTry, timer,
+                        ct.IsCancellationRequested ? CANCELLED_OUTCOME : COMPLETED_OUTCOME);
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception e)
             {
@@ -89,24 +136,36 @@ public class LibGit2SharpRepositoryInfoReader : IRepositoryInfoReader
         return info;
     }
 
-    private RepositoryInfo? ReadInternal(string repoPath)
+    private async Task<RepositoryInfo?> ReadInternalAsync(string repoPath, Guid readId, string path, int attempt, CancellationToken ct)
     {
         try
         {
-            using var repo = new LibGit2Sharp.Repository(repoPath);
+            using var repo = ReadStage(() => new LibGit2Sharp.Repository(repoPath), readId, path, "open", attempt, ct);
+            ct.ThrowIfCancellationRequested();
 
-            RepositoryStatus? status = null;
+            WorkingTreeStatus? status = null;
             var workingDirectory = new DirectoryInfo(repoPath);
 
             if (!repo.Info.IsBare)
             {
-                status = repo.RetrieveStatus(new StatusOptions
-                    {
-                        IncludeIgnored = false,
-                        DetectRenamesInIndex = false,
-                        DetectRenamesInWorkDir = false,
-                    });
                 workingDirectory = new DirectoryInfo(repo.Info.WorkingDirectory);
+                var statusTimer = Stopwatch.StartNew();
+                var statusOutcome = FAILED_OUTCOME;
+                try
+                {
+                    var output = await _gitCommander.CommandAsync(workingDirectory.FullName, ct,
+                        "status", "--porcelain=v2", "--branch", "--ahead-behind", "-z", "--untracked-files=all", "--ignored=no",
+                        "--no-renames", "--ignore-submodules=none").ConfigureAwait(false);
+                    status = WorkingTreeStatus.Parse(output, ct);
+                    statusOutcome = COMPLETED_OUTCOME;
+                }
+                finally
+                {
+                    LogReadStage(readId, path, "status", attempt, statusTimer,
+                        ct.IsCancellationRequested ? CANCELLED_OUTCOME : statusOutcome);
+                }
+
+                ct.ThrowIfCancellationRequested();
             }
 
             if (string.IsNullOrWhiteSpace(workingDirectory.Parent?.FullName))
@@ -115,84 +174,133 @@ public class LibGit2SharpRepositoryInfoReader : IRepositoryInfoReader
                 return null;
             }
 
-            HeadDetails headDetails = GetHeadDetails(repo);
-            var fullPath = workingDirectory.FullName;
+            HeadDetails headDetails = status is { BranchName: not "(detached)" } headStatus
+                ? new HeadDetails { Name = headStatus.BranchName, IsDetached = false, IsOnTag = false }
+                : ReadStage(() => GetHeadDetails(repo, status), readId, path, "head", attempt, ct);
 
-            var allBranchList = new List<string>();
-            var localBranchList = new List<string>();
-            foreach (Branch branch in repo.Branches)
+            var (allBranchNames, localBranchNames) = ReadStage(() =>
             {
-                allBranchList.Add(branch.FriendlyName);
-                if (!branch.IsRemote)
+                var allBranchList = new List<string>();
+                var localBranchList = new List<string>();
+                foreach (Branch branch in repo.Branches)
                 {
-                    localBranchList.Add(branch.FriendlyName);
+                    ct.ThrowIfCancellationRequested();
+                    allBranchList.Add(branch.FriendlyName);
+                    if (!branch.IsRemote)
+                    {
+                        localBranchList.Add(branch.FriendlyName);
+                    }
                 }
-            }
 
-            var allBranchNames = allBranchList.ToArray();
-            var localBranchNames = localBranchList.ToArray();
+                return (allBranchList.ToArray(), localBranchList.ToArray());
+            }, readId, path, "branches", attempt, ct);
 
-            int? localUntracked = null;
-            int? localModified = null;
-            int? localMissing = null;
-            int? localAdded = null;
-            int? localStaged = null;
-            int? localRemoved = null;
-
-            if (status is not null)
-            {
-                localUntracked = status.Untracked.Count();
-                localModified = status.Modified.Count();
-                localMissing = status.Missing.Count();
-                localAdded = status.Added.Count();
-                localStaged = status.Staged.Count();
-                localRemoved = status.Removed.Count();
-            }
-
-            var info = new RepositoryInfo
-                {
-                    Path = fullPath,
-                    SafePath = GetSafePath(fullPath),
-                    WindowsPath = GetWindowsPath(fullPath),
-                    LinuxPath = GetSafePath(fullPath),
-                    Name = workingDirectory.Name,
-                    Location = workingDirectory.Parent!.FullName,
-                    IsBare = repo.Info.IsBare,
-                    Branches = allBranchNames,
-                    LocalBranches = localBranchNames,
-                    AllBranchesReader = () => ReadAllBranches(repoPath),
-                    CurrentBranch = headDetails.Name,
-                    CurrentBranchHasUpstream = !string.IsNullOrEmpty(repo.Head.UpstreamBranchCanonicalName),
-                    CurrentBranchIsDetached = headDetails.IsDetached,
-                    CurrentBranchIsOnTag = headDetails.IsOnTag,
-                    AheadBy = repo.Head.TrackingDetails?.AheadBy,
-                    BehindBy = repo.Head.TrackingDetails?.BehindBy,
-                    LocalUntracked = localUntracked,
-                    LocalModified = localModified,
-                    LocalMissing = localMissing,
-                    LocalAdded = localAdded,
-                    LocalStaged = localStaged,
-                    LocalRemoved = localRemoved,
-                    StashCount = repo.Stashes?.Count() ?? 0,
-                    Tags = [],
-                };
-
-            RemoteCollection? remoteCollection = repo.Network?.Remotes;
-            if (remoteCollection != null)
-            {
-                foreach (LibGit2Sharp.Remote r in remoteCollection.Where(r => !string.IsNullOrWhiteSpace(r.Name) && !string.IsNullOrWhiteSpace(r.Url)))
-                {
-                    info.Remotes.Add(new Core.Plugin.Repository.Remote(r.Name.Trim(), r.Url.Trim()));
-                }
-            }
-
-            return info;
+            return ReadStage(() => ReadMetadata(repo, repoPath, status, workingDirectory, headDetails,
+                allBranchNames, localBranchNames, ct), readId, path, "metadata", attempt, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (LockedFileException)
+        {
+            // Leave lock retries (and their cancellation/delay) to ReadWithRetries.
+            throw;
+        }
+        catch (CliCommandException e)
+        {
+            ct.ThrowIfCancellationRequested();
+            _logger.LogWarning(e, "Could not read Git status for repository {Path}", repoPath);
+            return null;
         }
         catch (Exception e)
         {
             _logger.LogError(e, "Could not read (LibGit2Sharp) repo in {Path}.", repoPath);
             return null;
         }
+    }
+
+    private static RepositoryInfo ReadMetadata(LibGit2Sharp.Repository repo, string repoPath, WorkingTreeStatus? status,
+        DirectoryInfo workingDirectory, HeadDetails headDetails, string[] allBranchNames, string[] localBranchNames, CancellationToken ct)
+    {
+        var fullPath = workingDirectory.FullName;
+        var info = new RepositoryInfo
+        {
+            Path = fullPath,
+            SafePath = GetSafePath(fullPath),
+            WindowsPath = GetWindowsPath(fullPath),
+            LinuxPath = GetSafePath(fullPath),
+            Name = workingDirectory.Name,
+            Location = workingDirectory.Parent!.FullName,
+            IsBare = repo.Info.IsBare,
+            Branches = allBranchNames,
+            LocalBranches = localBranchNames,
+            AllBranchesReader = () => ReadAllBranches(repoPath),
+            CurrentBranch = headDetails.Name,
+            CurrentBranchHasUpstream = status is { } branchStatus
+                ? branchStatus.Upstream != null
+                : !string.IsNullOrEmpty(repo.Head.UpstreamBranchCanonicalName),
+            CurrentBranchIsDetached = headDetails.IsDetached,
+            CurrentBranchIsOnTag = headDetails.IsOnTag,
+            AheadBy = status is { } aheadStatus ? aheadStatus.AheadBy : repo.Head.TrackingDetails?.AheadBy,
+            BehindBy = status is { } behindStatus ? behindStatus.BehindBy : repo.Head.TrackingDetails?.BehindBy,
+            LocalUntracked = status?.Untracked,
+            LocalModified = status?.Modified,
+            LocalMissing = status?.Missing,
+            LocalAdded = status?.Added,
+            LocalStaged = status?.Staged,
+            LocalRemoved = status?.Removed,
+            StashCount = repo.Stashes?.Count() ?? 0,
+            Tags = [],
+        };
+
+        RemoteCollection? remoteCollection = repo.Network?.Remotes;
+        ct.ThrowIfCancellationRequested();
+        if (remoteCollection != null)
+        {
+            foreach (LibGit2Sharp.Remote r in remoteCollection.Where(r => !string.IsNullOrWhiteSpace(r.Name) && !string.IsNullOrWhiteSpace(r.Url)))
+            {
+                ct.ThrowIfCancellationRequested();
+                info.Remotes.Add(new Core.Plugin.Repository.Remote(r.Name.Trim(), r.Url.Trim()));
+            }
+        }
+
+        return info;
+    }
+
+    private T ReadStage<T>(Func<T> read, Guid readId, string path, string stage, int attempt, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var timer = Stopwatch.StartNew();
+        var outcome = FAILED_OUTCOME;
+        try
+        {
+            var result = read();
+            outcome = COMPLETED_OUTCOME;
+            return result;
+        }
+        finally
+        {
+            LogReadStage(readId, path, stage, attempt, timer, ct.IsCancellationRequested ? CANCELLED_OUTCOME : outcome);
+        }
+    }
+
+    private void LogReadStage(Guid readId, string path, string stage, int attempt, Stopwatch timer, string outcome)
+    {
+        if (!_logger.IsEnabled(Microsoft.Extensions.Logging.LogLevel.Information))
+        {
+            return;
+        }
+
+        _logger.LogInformation(
+            "Repository read {ReadId} for {Path}: stage={Stage}; attempt={Attempt}; elapsed={ElapsedMs:F1} ms; outcome={Outcome}; backend={Backend}",
+            readId, path, stage, attempt, timer.Elapsed.TotalMilliseconds, outcome,
+            stage switch
+            {
+                "status" => "git-cli",
+                "discover" or "open" or "head" or "branches" or "metadata" => "libgit2sharp",
+                _ => "repom",
+            });
     }
 
     private static string[] ReadAllBranches(string repoPath)
@@ -209,7 +317,7 @@ public class LibGit2SharpRepositoryInfoReader : IRepositoryInfoReader
                            !branch.FriendlyName.Contains("HEAD", StringComparison.OrdinalIgnoreCase))
                        .Select(branch => branch.FriendlyName.Replace("origin/", string.Empty))
                        .Except(localBranches)
-                       .OrderBy(n => n)
+                       .OrderBy(n => n, StringComparer.Ordinal)
                        .ToArray();
         }
         catch (Exception)
@@ -218,26 +326,36 @@ public class LibGit2SharpRepositoryInfoReader : IRepositoryInfoReader
         }
     }
 
-    private static HeadDetails GetHeadDetails(LibGit2Sharp.Repository repo)
+    private static HeadDetails GetHeadDetails(LibGit2Sharp.Repository repo, WorkingTreeStatus? status)
     {
-        var isDetached = repo.Head.GetType().Name.EndsWith("DetachedHead", StringComparison.OrdinalIgnoreCase);
+        var isDetached = status is { } branchStatus
+            ? branchStatus.BranchName == "(detached)"
+            : repo.Head.GetType().Name.EndsWith("DetachedHead", StringComparison.OrdinalIgnoreCase);
 
         Tag? tag = null;
 
-        var headTipSha = repo.Head.Tip?.Sha;
+        var headTipSha = status is { } commitStatus ? commitStatus.CommitId : repo.Head.Tip?.Sha;
         if (isDetached && headTipSha != null)
         {
-            tag = repo.Tags.FirstOrDefault(t => t.Target?.Sha?.Equals(repo.Head.Tip?.Sha) ?? false);
+            tag = repo.Tags.FirstOrDefault(t => t.Target?.Sha?.Equals(headTipSha) ?? false);
+        }
+
+        var name = repo.Head.FriendlyName;
+        if (isDetached)
+        {
+            name = tag?.FriendlyName ?? headTipSha ?? name;
+        }
+        else if (status is { } nameStatus)
+        {
+            name = nameStatus.BranchName;
         }
 
         return new HeadDetails
-            {
-                Name = isDetached
-                    ? tag?.FriendlyName ?? headTipSha ?? repo.Head.FriendlyName
-                    : repo.Head.FriendlyName,
-                IsDetached = isDetached,
-                IsOnTag = tag != null,
-            };
+        {
+            Name = name,
+            IsDetached = isDetached,
+            IsOnTag = tag != null,
+        };
     }
 
     private static string GetSafePath(string input)
