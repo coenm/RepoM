@@ -13,7 +13,6 @@
     <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.5" />
     <PackageReference Include="SimpleInjector" Version="5.5.0" />
     <PackageReference Include="Hardcodet.NotifyIcon.Wpf" Version="2.0.1" />
-    <PackageReference Include="Microsoft.Windows.Compatibility" Version="10.0.5" />
     <PackageReference Include="FluentWPF" Version="0.10.2" />
     <PackageReference Include="MaterialDesignThemes.MahApps" Version="0.3.0" />
   </ItemGroup>
