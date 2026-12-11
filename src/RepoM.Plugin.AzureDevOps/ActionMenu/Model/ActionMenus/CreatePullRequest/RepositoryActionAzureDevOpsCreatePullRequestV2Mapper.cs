@@ -10,16 +10,19 @@ using RepoM.ActionMenu.Interface.UserInterface;
 using RepoM.ActionMenu.Interface.YamlModel;
 using RepoM.ActionMenu.Interface.YamlModel.Templating;
 using RepoM.Core.Plugin.Repository;
+using RepoM.Plugin.AzureDevOps.Internal;
 using RepoM.Plugin.AzureDevOps.RepositoryCommands;
 
 [UsedImplicitly]
 internal class RepositoryActionAzureDevOpsCreatePullRequestV2Mapper : ActionToRepositoryActionMapperBase<RepositoryActionAzureDevOpsCreatePullRequestV2>
 {
     private readonly ILogger _logger;
+    private readonly IAzureDevopsConfiguration _configuration;
 
-    public RepositoryActionAzureDevOpsCreatePullRequestV2Mapper(ILogger logger)
+    public RepositoryActionAzureDevOpsCreatePullRequestV2Mapper(ILogger logger, IAzureDevopsConfiguration configuration)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
     }
 
     protected override async IAsyncEnumerable<UserInterfaceRepositoryActionBase> MapAsync(RepositoryActionAzureDevOpsCreatePullRequestV2 action, IActionMenuGenerationContext context, IRepository repository)
@@ -43,7 +46,7 @@ internal class RepositoryActionAzureDevOpsCreatePullRequestV2Mapper : ActionToRe
             yield break;
         }
 
-        var projectId = await action.ProjectId.RenderAsync(context).ConfigureAwait(false);
+        var projectId = await action.ResolveProjectIdAsync(context, _configuration.DefaultProjectId).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(projectId))
         {
             yield break;

@@ -1,5 +1,6 @@
 namespace RepoM.Plugin.AzureDevOps;
 
+using System;
 using System.Threading.Tasks;
 using JetBrains.Annotations;
 using RepoM.ActionMenu.Interface.Scriban;
@@ -29,15 +30,23 @@ public class AzureDevOpsPackage : IPackage
     {
         var version = await packageConfiguration.GetConfigurationVersionAsync().ConfigureAwait(false);
 
-        AzureDevopsConfigV1? config = null;
+        AzureDevopsConfigV2? config = null;
         if (version == CurrentConfigVersion.VERSION)
         {
-            config = await packageConfiguration.LoadConfigurationAsync<AzureDevopsConfigV1>().ConfigureAwait(false);
+            config = await packageConfiguration.LoadConfigurationAsync<AzureDevopsConfigV2>().ConfigureAwait(false)
+                ?? throw new InvalidOperationException("Could not load Azure DevOps configuration version 2.");
+        }
+        else if (version == AzureDevopsConfigV1.VERSION)
+        {
+            var previous = await packageConfiguration.LoadConfigurationAsync<AzureDevopsConfigV1>().ConfigureAwait(false)
+                ?? throw new InvalidOperationException("Could not migrate Azure DevOps configuration version 1.");
+            config = new AzureDevopsConfigV2 { BaseUrl = previous.BaseUrl, PersonalAccessToken = previous.PersonalAccessToken, };
+            await packageConfiguration.PersistConfigurationAsync(config, CurrentConfigVersion.VERSION).ConfigureAwait(false);
         }
 
         config ??= await PersistDefaultConfigAsync(packageConfiguration).ConfigureAwait(false);
 
-        container.RegisterInstance<IAzureDevopsConfiguration>(new AzureDevopsConfiguration(config.BaseUrl, config.PersonalAccessToken));
+        container.RegisterInstance<IAzureDevopsConfiguration>(new AzureDevopsConfiguration(config));
     }
 
     private static void RegisterServices(Container container)
@@ -60,10 +69,10 @@ public class AzureDevOpsPackage : IPackage
     }
 
     /// <remarks>This method is used by reflection to generate documentation file</remarks>
-    private static async Task<AzureDevopsConfigV1> PersistDefaultConfigAsync(IPackageConfiguration packageConfiguration)
+    private static async Task<AzureDevopsConfigV2> PersistDefaultConfigAsync(IPackageConfiguration packageConfiguration)
     {
-        var config = AzureDevopsConfigV1.CreateDefault();
-        await packageConfiguration.PersistConfigurationAsync(config, AzureDevopsConfigV1.VERSION).ConfigureAwait(false);
+        var config = AzureDevopsConfigV2.CreateDefault();
+        await packageConfiguration.PersistConfigurationAsync(config, CurrentConfigVersion.VERSION).ConfigureAwait(false);
         return config;
     }
 }

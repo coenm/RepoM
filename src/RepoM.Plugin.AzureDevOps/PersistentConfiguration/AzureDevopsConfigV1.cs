@@ -19,10 +19,4 @@ public class AzureDevopsConfigV1
     /// The base url of azure devops for your organisation (i.e. `https://dev.azure.com/[my-organisation]/`).
     /// </summary>
     public string? BaseUrl { get; init; }
-
-    [ModuleConfigurationDefaultValueFactoryMethod]
-    internal static AzureDevopsConfigV1 CreateDefault()
-    {
-        return new AzureDevopsConfigV1();
-    }
 }

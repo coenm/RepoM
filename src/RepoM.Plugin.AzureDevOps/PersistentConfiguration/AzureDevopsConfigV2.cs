@@ -1,0 +1,32 @@
+namespace RepoM.Plugin.AzureDevOps.PersistentConfiguration;
+
+using System;
+using RepoM.Core.Plugin;
+
+/// <summary>Module configuration (version 2)</summary>
+[ModuleConfiguration(VERSION)]
+public class AzureDevopsConfigV2
+{
+    internal const int VERSION = 2;
+
+    /// <summary>
+    /// Personal access token (PAT) to access Azure Devops. The PAT should be granted access to read and write pull requests.
+    /// To create a PAT, goto `https://dev.azure.com/[my-organisation]/_usersSettings/tokens`.
+    /// </summary>
+    public string? PersonalAccessToken { get; init; }
+
+    /// <summary>The base url of azure devops for your organisation (i.e. `https://dev.azure.com/[my-organisation]/`).</summary>
+    public string? BaseUrl { get; init; }
+
+    /// <summary>Project ID to use when a pull request action does not specify one.</summary>
+    public string? DefaultProjectId { get; init; }
+
+    /// <summary>Time between refreshes of open pull requests. Defaults to four minutes.</summary>
+    public TimeSpan IntervalUpdatePullRequests { get; init; } = TimeSpan.FromMinutes(4);
+
+    /// <summary>Time between refreshes of Azure DevOps projects. Defaults to ten minutes.</summary>
+    public TimeSpan IntervalUpdateProjects { get; init; } = TimeSpan.FromMinutes(10);
+
+    [ModuleConfigurationDefaultValueFactoryMethod]
+    internal static AzureDevopsConfigV2 CreateDefault() => new();
+}

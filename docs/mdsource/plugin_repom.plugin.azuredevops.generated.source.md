@@ -12,10 +12,13 @@ The following default configuration is used:
 
 ```json
 {
-  "Version": 1,
+  "Version": 2,
   "Settings": {
     "PersonalAccessToken": null,
-    "BaseUrl": null
+    "BaseUrl": null,
+    "DefaultProjectId": null,
+    "IntervalUpdatePullRequests": "00:04:00",
+    "IntervalUpdateProjects": "00:10:00"
   }
 }
 ```
@@ -25,6 +28,9 @@ The following default configuration is used:
 - `PersonalAccessToken`: Personal access token (PAT) to access Azure Devops. The PAT should be granted access to read and write pull requests.
 To create a PAT, goto `https://dev.azure.com/[my-organisation]/_usersSettings/tokens`.
 - `BaseUrl`: The base url of azure devops for your organisation (i.e. `https://dev.azure.com/[my-organisation]/`).
+- `DefaultProjectId`: Project ID to use when a pull request action does not specify one.
+- `IntervalUpdatePullRequests`: Time between refreshes of open pull requests. Defaults to four minutes.
+- `IntervalUpdateProjects`: Time between refreshes of Azure DevOps projects. Defaults to ten minutes.
 
 This module contains the following methods, variables and/or constants:
 
@@ -38,7 +44,7 @@ Action menu item to create a pull request in Azure Devops.
 Properties:
 
 - `name`: Menu item title. ([Text](repository_action_types.md#text))
-- `project-id`: The azure devops project id. ([Text](repository_action_types.md#text))
+- `project-id`: Overrides `DefaultProjectId` for this pull request. If both are blank, the action is hidden. ([Text](repository_action_types.md#text), optional)
 - `pr-title`: Pull Request title. When not provided, the title will be defined based on the branch name.
 Title will be the last part of the branchname split on `/`, so `feature/123-testBranch` will result in title `123-testBranch` ([Text](repository_action_types.md#text))
 - `to-branch`: Name of the branch the pull request should be merged into. For instance `develop`, or `main`. ([Text](repository_action_types.md#text))

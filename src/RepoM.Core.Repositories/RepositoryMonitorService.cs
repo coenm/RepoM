@@ -481,6 +481,8 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
             return Observable.Empty<RepositoryInfo>();
         }
 
+        _logger.LogInformation("Starting periodic refresh of {RepositoryCount} monitored repositories", monitored.Count);
+
         return monitored
             .ToObservable()
             .SelectMany(repo => Observable.FromAsync(async token =>
@@ -592,8 +594,6 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
 
         try
         {
-            _logger.LogInformation("Refreshing status of all known repositories");
-
             RepositoryInfo[] repos = _store.Items
                 .Where(r => _monitoringState.IsMonitored(r.SafePath))
                 .ToArray();
@@ -601,6 +601,8 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
             {
                 return;
             }
+
+            _logger.LogInformation("Starting refresh of {RepositoryCount} monitored repositories", repos.Length);
 
             // Collect all results first, then apply as a single batch to avoid
             // flooding the UI thread with individual DynamicData change notifications.
@@ -640,7 +642,7 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
                 _store.AddOrUpdateRange(bag);
             }
 
-            _logger.LogInformation("Refreshed {Count} repositories", repos.Length);
+            _logger.LogInformation("Refreshed {UpdatedCount} of {RepositoryCount} monitored repositories", bag.Count, repos.Length);
         }
         finally
         {

@@ -87,8 +87,8 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
             return Task.CompletedTask;
         }
 
-        _updateTimer1 = new Timer(async _ => await UpdatePullRequests(_azureDevopsGitClient), null, TimeSpan.FromSeconds(5), TimeSpan.FromMinutes(4));
-        _updateTimer2 = new Timer(async _ => await UpdateProjectsAsync(_azureDevopsGitClient), null, TimeSpan.FromSeconds(7), TimeSpan.FromMinutes(10));
+        _updateTimer1 = new Timer(async _ => await UpdatePullRequests(_azureDevopsGitClient), null, TimeSpan.FromSeconds(5), _configuration.IntervalUpdatePullRequests);
+        _updateTimer2 = new Timer(async _ => await UpdateProjectsAsync(_azureDevopsGitClient), null, TimeSpan.FromSeconds(7), _configuration.IntervalUpdateProjects);
 
         return Task.CompletedTask;
     }
@@ -369,6 +369,8 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
             return;
         }
 
+        _logger.LogInformation("Starting Azure DevOps pull request refresh for {ProjectCount} projects.", projectIds.Length);
+
         foreach (var projectId in projectIds)
         {
             try
@@ -385,8 +387,8 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
 
                 if (result.Count == 0)
                 {
-                    _logger.LogInformation("No PRs found for project {ProjectId}.", projectId);
                     _pullRequestsPerProject.AddOrUpdate(projectId, _ => [], (_, _) => []);
+                    _logger.LogInformation("Cached {PullRequestCount} open Azure DevOps pull requests for project {ProjectId}.", 0, projectId);
                     continue;
                 }
 
@@ -398,8 +400,8 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
                                                  pr.Title,
                                                  CreatePullRequestUrl(repos?.SingleOrDefault(r => r.Id == pr.Repository.Id) ?? pr.Repository, pr)))
                                              .ToArray();
-                _logger.LogInformation("Updating PRs {Count}", pullRequests.Length);
                 _pullRequestsPerProject.AddOrUpdate(projectId, _ => pullRequests, (_, _) => pullRequests);
+                _logger.LogInformation("Cached {PullRequestCount} open Azure DevOps pull requests for project {ProjectId}.", pullRequests.Length, projectId);
             }
             catch (Exception e)
             {

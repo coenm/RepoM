@@ -2,6 +2,8 @@ namespace RepoM.Plugin.AzureDevOps.ActionMenu.Model.ActionMenus.CreatePullReques
 
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.Threading.Tasks;
+using RepoM.ActionMenu.Interface.ActionMenuFactory;
 using RepoM.ActionMenu.Interface.YamlModel;
 using RepoM.ActionMenu.Interface.YamlModel.ActionMenus;
 using RepoM.ActionMenu.Interface.YamlModel.Templating;
@@ -33,11 +35,10 @@ internal class RepositoryActionAzureDevOpsCreatePullRequestV1 : IMenuAction, ICo
     public Text Name { get; set; } = null!;
 
     /// <summary>
-    /// The azure devops project id.
+    /// Overrides `DefaultProjectId` for this pull request. If both are blank, the action is hidden.
     /// </summary>
-    [Required]
     [Text]
-    public Text ProjectId { get; set; } = null!;
+    public Text? ProjectId { get; set; }
 
     /// <summary>
     /// Pull Request title. When not provided, the title will be defined based on the branch name.
@@ -92,6 +93,12 @@ internal class RepositoryActionAzureDevOpsCreatePullRequestV1 : IMenuAction, ICo
     /// </summary>
     public AutoCompleteOptionsV1? AutoComplete { get; set; }
     
+    internal async Task<string?> ResolveProjectIdAsync(IActionMenuGenerationContext context, string? defaultProjectId)
+    {
+        var projectId = ProjectId == null ? null : await ProjectId.RenderAsync(context).ConfigureAwait(false);
+        return string.IsNullOrWhiteSpace(projectId) ? defaultProjectId : projectId;
+    }
+
     public override string ToString()
     {
         return $"({TYPE_VALUE})";
