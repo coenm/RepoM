@@ -2,6 +2,7 @@ namespace RepoM.Plugin.SonarCloud;
 
 internal class SonarCloudConfiguration : ISonarCloudConfiguration
 {
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("csharpsquid", "S1075", Justification = "SonarCloud URI is default value")]
     public SonarCloudConfiguration(string? url, string? pat)
     {
         PersonalAccessToken = pat;

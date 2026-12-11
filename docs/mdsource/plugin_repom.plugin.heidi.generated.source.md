@@ -37,7 +37,7 @@ Example configuration:
 ### Properties
 
 - `ConfigPath`: The full directory where the portable configuration file is stored.
-- `ConfigFilename`: The portable-configurration filename (without path). Most likely `portable_settings.txt`
+- `ConfigFilename`: The portable-configuration filename (without path). Most likely `portable_settings.txt`
 - `ExecutableFilename`: The full executable of Heidi.
 
 In order to let RepoM know what database configuration should be linked to what git repository the following should be added in the comment section when editing a database configuration in the Heidi's session manager.
