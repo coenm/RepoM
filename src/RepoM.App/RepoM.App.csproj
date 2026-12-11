@@ -21,7 +21,7 @@
     <ProjectReference Include="..\RepoM.UI\RepoM.UI.csproj" />
     <ProjectReference Include="..\RepoM.StartupPlugin.WorktreePreview\RepoM.StartupPlugin.WorktreePreview.csproj"
                       ReferenceOutputAssembly="false" OutputItemType="StartupPluginAssembly" />
-    <ProjectReference Include="..\RepoM.StartupPlugin.Demo\RepoM.StartupPlugin.Demo.csproj"
+    <ProjectReference Include="..\RepoM.StartupPlugin.Demo\RepoM.StartupPlugin.Demo.csproj" 
                       ReferenceOutputAssembly="false" OutputItemType="StartupPluginAssembly" />
     <AppDesigner Include="Properties\" />
   </ItemGroup>
@@ -55,7 +55,6 @@
     <PackageReference Include="SimpleInjector" Version="5.5.0" />
     <PackageReference Include="System.IO.Abstractions" Version="22.1.0" />
     <PackageReference Include="Hardcodet.NotifyIcon.Wpf" Version="2.0.1" />
-    <PackageReference Include="Microsoft.Windows.Compatibility" Version="10.0.5" />
     <PackageReference Include="DotNetEnv" Version="3.1.1" />
     <PackageReference Include="LibGit2Sharp" Version="0.31.0" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
