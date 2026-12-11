@@ -85,11 +85,8 @@ internal class RepositoryFilteringManager : IRepositoryFilteringManager
 
         RepositoryFilterConfiguration first = _queryDictionary[0];
 
-        if (string.IsNullOrWhiteSpace(_appSettingsService.SelectedFilter))
-        {
-            SetFilter(first.Name);
-        }
-        else if (!SetFilter(_appSettingsService.SelectedFilter))
+        if (string.IsNullOrWhiteSpace(_appSettingsService.SelectedFilter) ||
+            !SetFilter(_appSettingsService.SelectedFilter))
         {
             SetFilter(first.Name);
         }
