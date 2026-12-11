@@ -43,6 +43,7 @@ file class FakeTemplateContext : TemplateContext, ITemplateEvaluator
     {
         _templateParser = templateParser;
     }
+    
     public Task<string> RenderStringAsync(string text)
     {
         throw new NotImplementedException();
@@ -51,6 +52,6 @@ file class FakeTemplateContext : TemplateContext, ITemplateEvaluator
     public async Task<object> EvaluateAsync(string text)
     {
         Template template = _templateParser.ParseScriptOnly(text);
-        return await template.EvaluateAsync(this).ConfigureAwait(false);
+        return (await template.EvaluateAsync(this).ConfigureAwait(false))!;
     }
 }

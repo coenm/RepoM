@@ -2,7 +2,7 @@ namespace RepoM.Plugin.AzureDevOps.PersistentConfiguration;
 
 using RepoM.Core.Plugin;
 
-/// <remarks>DO NOT CHANGE PROPERTYNAMES, TYPES, or VISIBILITIES</remarks>
+/// <remarks>DO NOT CHANGE PROPERTY NAMES, TYPES, or VISIBILITIES</remarks>
 /// <summary>Module configuration (version 1)</summary>
 [ModuleConfiguration(VERSION)]
 public class AzureDevopsConfigV1

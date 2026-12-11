@@ -76,7 +76,7 @@ public sealed class FileSystemRepositoryWatcher : IRepositoryWatcher
                 ? CreateWatcherInternal(refsDir, filter: "*", includeSubdirectories: true)
                 : null;
 
-            IObservable<RepositoryChangeEvent> CombineEvents(IFileSystemWatcher? watcher)
+            static IObservable<RepositoryChangeEvent> CombineEvents(IFileSystemWatcher? watcher)
             {
                 if (watcher is null)
                 {

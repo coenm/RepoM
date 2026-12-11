@@ -2,7 +2,7 @@ namespace RepoM.Plugin.Heidi.PersistentConfiguration;
 
 using RepoM.Core.Plugin;
 
-/// <remarks>DO NOT CHANGE PROPERTYNAMES, TYPES, or VISIBILITIES</remarks>
+/// <remarks>DO NOT CHANGE PROPERTY NAMES, TYPES, or VISIBILITIES</remarks>
 /// <summary>Module configuration (version 1)</summary>
 [ModuleConfiguration(VERSION)]
 public class HeidiConfigV1
@@ -15,7 +15,7 @@ public class HeidiConfigV1
     public string? ConfigPath { get; init; }
 
     /// <summary>
-    /// The portable-configurration filename (without path). Most likely `portable_settings.txt`
+    /// The portable-configuration filename (without path). Most likely `portable_settings.txt`
     /// </summary>
     public string? ConfigFilename { get; init; }
 
@@ -31,6 +31,7 @@ public class HeidiConfigV1
     }
 
     [ModuleConfigurationExampleValueFactoryMethod]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("csharpsquid", "S1075", Justification = "Paths are used for documentation")]
     internal static HeidiConfigV1 CreateExample()
     {
         return new HeidiConfigV1
