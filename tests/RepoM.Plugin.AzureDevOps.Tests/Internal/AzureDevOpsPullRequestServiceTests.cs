@@ -6,14 +6,57 @@ using System.Threading.Tasks;
 using FakeItEasy;
 using AwesomeAssertions;
 using Microsoft.Extensions.Logging;
+using Microsoft.TeamFoundation.SourceControl.WebApi;
+using Microsoft.VisualStudio.Services.Common;
 using RepoM.Core.Plugin.Repository;
+using RepoM.Core.Plugin.RepositoryFiltering.Clause.Terms;
 using RepoM.Plugin.AzureDevOps.Internal;
+using RepoM.Plugin.AzureDevOps.RepositoryFiltering;
 using Xunit;
 
 public class AzureDevOpsPullRequestServiceTests
 {
     private readonly IAzureDevopsConfiguration _configuration = A.Fake<IAzureDevopsConfiguration>();
     private readonly ILogger _logger = A.Fake<ILogger>();
+
+    [Theory]
+    [InlineData("pr", "https://user@dev.azure.com/org/my%20project/_git/repo/")]
+    [InlineData("prs", "git@ssh.dev.azure.com:v3/org/my project/repo")]
+    public async Task Filter_ShouldMatchOnlyRepositoryWithOpenPr_AfterDefaultProjectRefresh(string filter, string origin)
+    {
+        const string PROJECT = "my project";
+        A.CallTo(() => _configuration.DefaultProjectId).Returns(PROJECT);
+        using var sut = new AzureDevOpsPullRequestService(_configuration, _logger);
+        using var client = A.Fake<GitHttpClient>(o => o.WithArgumentsForConstructor(() =>
+            new GitHttpClient(new Uri("https://dev.azure.com/org/"), new VssCredentials())));
+        var repo = new GitRepository
+            {
+                Id = Guid.NewGuid(),
+                RemoteUrl = "https://dev.azure.com/org/my%20project/_git/repo",
+                SshUrl = "git@ssh.dev.azure.com:v3/org/my project/repo",
+            };
+        var other = new GitRepository { Id = Guid.NewGuid(), RemoteUrl = repo.RemoteUrl + "2", };
+        A.CallTo(() => client.GetRepositoriesAsync(PROJECT, true, true, true, null, default)).Returns(new List<GitRepository> { repo, other, });
+        A.CallTo(() => client.GetPullRequestsByProjectAsync(PROJECT,
+            A<GitPullRequestSearchCriteria>.That.Matches(c => c.Status == PullRequestStatus.Active), null, null, null, null, default))
+            .Returns(new List<GitPullRequest> { new() { Repository = repo, PullRequestId = 42, Title = "Open", }, });
+
+        await sut.UpdatePullRequests(client);
+        await sut.UpdateProjectsAsync(client);
+
+        var matcher = new HasPullRequestsMatcher(sut, _logger, true);
+        var term = new SimpleTerm("has", filter);
+        Assert.True(matcher.IsMatch(LocalRepository("clone", origin), term));
+        Assert.False(matcher.IsMatch(LocalRepository("other", other.RemoteUrl), term));
+
+        static IRepository LocalRepository(string path, string url)
+        {
+            var repository = A.Fake<IRepository>();
+            A.CallTo(() => repository.SafePath).Returns(path);
+            A.CallTo(() => repository.Remotes).Returns([new Remote("origin", url)]);
+            return repository;
+        }
+    }
 
     [Fact]
     public void Ctor_ShouldThrow_WhenArgumentNull()

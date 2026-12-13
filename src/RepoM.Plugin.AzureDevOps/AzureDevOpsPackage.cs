@@ -3,6 +3,7 @@ namespace RepoM.Plugin.AzureDevOps;
 using System;
 using System.Threading.Tasks;
 using JetBrains.Annotations;
+using Microsoft.Extensions.Logging;
 using RepoM.ActionMenu.Interface.Scriban;
 using RepoM.ActionMenu.Interface.SimpleInjector;
 using RepoM.Core.Plugin;
@@ -60,7 +61,8 @@ public class AzureDevOpsPackage : IPackage
         container.Register<IAzureDevOpsPullRequestService, AzureDevOpsPullRequestService>(Lifestyle.Singleton);
 
         container.Collection.Append<IModule, AzureDevOpsModule>(Lifestyle.Singleton);
-        container.Collection.Append<IQueryMatcher>(() => new HasPullRequestsMatcher(container.GetInstance<IAzureDevOpsPullRequestService>(), true), Lifestyle.Singleton);
+        container.Collection.Append<IQueryMatcher>(() => new HasPullRequestsMatcher(
+            container.GetInstance<IAzureDevOpsPullRequestService>(), container.GetInstance<ILogger>(), true), Lifestyle.Singleton);
 
         // action executor
         container.Register<ICommandExecutor<CreatePullRequestRepositoryCommand>, CreatePullRequestRepositoryCommandExecutor>(Lifestyle.Singleton);

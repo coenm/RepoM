@@ -18,7 +18,7 @@ public class AzureDevopsConfigV2
     /// <summary>The base url of azure devops for your organisation (i.e. `https://dev.azure.com/[my-organisation]/`).</summary>
     public string? BaseUrl { get; init; }
 
-    /// <summary>Project ID to use when a pull request action does not specify one.</summary>
+    /// <summary>Default project for pull request actions. RepoM also refreshes this project's repositories and open pull requests at startup for the `has:pr` and `has:prs` filters.</summary>
     public string? DefaultProjectId { get; init; }
 
     /// <summary>Time between refreshes of open pull requests. Defaults to four minutes.</summary>
