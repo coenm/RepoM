@@ -116,7 +116,7 @@ public class AzureDevOpsPackageTests
     public void Configuration_ShouldRejectUnsupportedRefreshInterval(long milliseconds)
     {
         var settings = new AzureDevopsConfigV2 { IntervalUpdateProjects = TimeSpan.FromMilliseconds(milliseconds), };
-        Action act = () => new AzureDevopsConfiguration(settings);
+        Action act = () => _ = new AzureDevopsConfiguration(settings);
         act.Should().ThrowExactly<ArgumentOutOfRangeException>().WithParameterName(nameof(settings.IntervalUpdateProjects));
     }
 
