@@ -46,8 +46,8 @@ public class AzureDevOpsPullRequestServiceTests
 
         var matcher = new HasPullRequestsMatcher(sut, _logger, true);
         var term = new SimpleTerm("has", filter);
-        Assert.True(matcher.IsMatch(LocalRepository("clone", origin), term));
-        Assert.False(matcher.IsMatch(LocalRepository("other", other.RemoteUrl), term));
+        matcher.IsMatch(LocalRepository("clone", origin), term).Should().BeTrue();
+        matcher.IsMatch(LocalRepository("other", other.RemoteUrl), term).Should().BeFalse();
 
         static IRepository LocalRepository(string path, string url)
         {

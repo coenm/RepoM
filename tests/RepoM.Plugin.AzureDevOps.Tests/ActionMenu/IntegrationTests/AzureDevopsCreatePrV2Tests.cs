@@ -3,6 +3,7 @@ namespace RepoM.Plugin.AzureDevOps.Tests.ActionMenu.IntegrationTests;
 using System.Collections.Generic;
 using EasyTestFileXunit;
 using System.Threading.Tasks;
+using AwesomeAssertions;
 using FakeItEasy;
 using RepoM.ActionMenu.Core.TestLib;
 using RepoM.ActionMenu.Interface.UserInterface;
@@ -60,7 +61,7 @@ public class AzureDevopsCreatePrV2Tests : IntegrationActionTestBase<AzureDevOpsP
             """);
 
         var actions = await CreateMenuAsync();
-        Assert.Collection(actions,
+        actions.Should().SatisfyRespectively(
             action => AssertProject(action, "default-project"),
             action => AssertProject(action, "default-project"),
             action => AssertProject(action, "project-RepoM"));
@@ -68,7 +69,8 @@ public class AzureDevopsCreatePrV2Tests : IntegrationActionTestBase<AzureDevOpsP
 
     private static void AssertProject(UserInterfaceRepositoryActionBase action, string expected)
     {
-        var item = Assert.IsType<UserInterfaceRepositoryAction>(action);
-        Assert.Equal(expected, Assert.IsType<CreatePullRequestRepositoryCommand>(item.RepositoryCommand).ProjectId);
+        var item = action.Should().BeOfType<UserInterfaceRepositoryAction>().Subject;
+        var command = item.RepositoryCommand.Should().BeOfType<CreatePullRequestRepositoryCommand>().Subject;
+        command.ProjectId.Should().Be(expected);
     }
 }
