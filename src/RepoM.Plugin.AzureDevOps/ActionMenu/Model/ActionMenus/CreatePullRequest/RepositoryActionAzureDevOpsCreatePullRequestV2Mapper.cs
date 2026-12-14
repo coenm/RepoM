@@ -2,7 +2,6 @@ namespace RepoM.Plugin.AzureDevOps.ActionMenu.Model.ActionMenus.CreatePullReques
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using JetBrains.Annotations;
 using Microsoft.Extensions.Logging;
 using RepoM.ActionMenu.Interface.ActionMenuFactory;

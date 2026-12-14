@@ -65,7 +65,7 @@ internal sealed class RepositoryActionDummyAbcV1 : IMenuAction, IContext
     /// <summary>
     /// List of reviewer ids. The id should be a valid Azure DevOps user id (i.e. GUID).
     /// </summary>
-    public List<Text> ReviewerIds { get; set; } = new();
+    public List<Text> ReviewerIds { get; set; } = [];
 
     /// <summary>
     /// Boolean specifying if th PR should be marked as draft.
@@ -75,7 +75,7 @@ internal sealed class RepositoryActionDummyAbcV1 : IMenuAction, IContext
     public Predicate DraftPr { get; set; } = false;
 
     /// <summary>
-    /// Boolean specifying if workitems should be included in the PR. RepoM will try to resolve the workitems by looping through the commit messages.
+    /// Boolean specifying if work items should be included in the PR. RepoM will try to resolve the work items by looping through the commit messages.
     /// </summary>
     [Required]
     [Predicate(true)]
