@@ -19,6 +19,74 @@ public class AzureDevOpsPullRequestServiceTests
     private readonly IAzureDevopsConfiguration _configuration = A.Fake<IAzureDevopsConfiguration>();
     private readonly ILogger _logger = A.Fake<ILogger>();
 
+    [Fact]
+    public async Task Refreshes_ShouldSkipOverlapsIndependentlyAndRunAgainAfterCompletion()
+    {
+        const string PROJECT = "project";
+        A.CallTo(() => _configuration.DefaultProjectId).Returns(PROJECT);
+        using var sut = new AzureDevOpsPullRequestService(_configuration, _logger);
+        using var client = A.Fake<GitHttpClient>(o => o.WithArgumentsForConstructor(() =>
+            new GitHttpClient(new Uri("https://dev.azure.com/org/"), new VssCredentials())));
+        var repositories = new TaskCompletionSource<List<GitRepository>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pullRequests = new TaskCompletionSource<List<GitPullRequest>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        A.CallTo(() => client.GetRepositoriesAsync(PROJECT, true, true, true, null, default)).Returns(repositories.Task);
+        A.CallTo(() => client.GetPullRequestsByProjectAsync(PROJECT,
+            A<GitPullRequestSearchCriteria>._, null, null, null, null, default)).Returns(pullRequests.Task);
+
+        Task firstRepositories = sut.UpdateProjectsAsync(client);
+        Task firstPrs = sut.RefreshAsync(client);
+        await sut.RefreshAsync(client).WaitAsync(TimeSpan.FromSeconds(5));
+        A.CallTo(() => client.GetRepositoriesAsync(PROJECT, true, true, true, null, default)).MustHaveHappenedOnceExactly();
+        A.CallTo(() => client.GetPullRequestsByProjectAsync(PROJECT,
+            A<GitPullRequestSearchCriteria>._, null, null, null, null, default)).MustHaveHappenedOnceExactly();
+
+        repositories.SetResult([]);
+        pullRequests.SetResult([]);
+        await Task.WhenAll(firstRepositories, firstPrs);
+        await Task.WhenAll(sut.UpdateProjectsAsync(client), sut.UpdatePullRequests(client));
+        A.CallTo(() => client.GetRepositoriesAsync(PROJECT, true, true, true, null, default)).MustHaveHappenedTwiceExactly();
+        A.CallTo(() => client.GetPullRequestsByProjectAsync(PROJECT,
+            A<GitPullRequestSearchCriteria>._, null, null, null, null, default)).MustHaveHappenedTwiceExactly();
+    }
+
+    [Fact]
+    public async Task Refresh_ShouldBeAvailableAgainAfterClientFailure()
+    {
+        const string PROJECT = "project";
+        A.CallTo(() => _configuration.DefaultProjectId).Returns(PROJECT);
+        using var sut = new AzureDevOpsPullRequestService(_configuration, _logger);
+        using var client = A.Fake<GitHttpClient>(o => o.WithArgumentsForConstructor(() =>
+            new GitHttpClient(new Uri("https://dev.azure.com/org/"), new VssCredentials())));
+        A.CallTo(() => client.GetRepositoriesAsync(PROJECT, true, true, true, null, default))
+            .ReturnsNextFromSequence(Task.FromException<List<GitRepository>>(new InvalidOperationException()), Task.FromResult(new List<GitRepository>()));
+
+        await sut.UpdateProjectsAsync(client);
+        await sut.UpdateProjectsAsync(client);
+
+        A.CallTo(() => client.GetRepositoriesAsync(PROJECT, true, true, true, null, default)).MustHaveHappenedTwiceExactly();
+    }
+
+    [Fact]
+    public async Task ProjectRegistrationRefresh_ShouldWaitForRunningRefresh()
+    {
+        const string PROJECT = "project";
+        A.CallTo(() => _configuration.DefaultProjectId).Returns(PROJECT);
+        using var sut = new AzureDevOpsPullRequestService(_configuration, _logger);
+        using var client = A.Fake<GitHttpClient>(o => o.WithArgumentsForConstructor(() =>
+            new GitHttpClient(new Uri("https://dev.azure.com/org/"), new VssCredentials())));
+        var firstResponse = new TaskCompletionSource<List<GitRepository>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        A.CallTo(() => client.GetRepositoriesAsync(PROJECT, true, true, true, null, default))
+            .ReturnsNextFromSequence(firstResponse.Task, Task.FromResult(new List<GitRepository>()));
+
+        Task first = sut.UpdateProjectsAsync(client);
+        Task registration = sut.UpdateProjectsAsync(client, waitForCurrent: true);
+        registration.IsCompleted.Should().BeFalse();
+        firstResponse.SetResult([]);
+        await Task.WhenAll(first, registration);
+
+        A.CallTo(() => client.GetRepositoriesAsync(PROJECT, true, true, true, null, default)).MustHaveHappenedTwiceExactly();
+    }
+
     [Theory]
     [InlineData("pr", "https://user@dev.azure.com/org/my%20project/_git/repo/")]
     [InlineData("prs", "git@ssh.dev.azure.com:v3/org/my project/repo")]

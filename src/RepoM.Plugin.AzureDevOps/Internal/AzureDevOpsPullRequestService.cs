@@ -29,6 +29,8 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
 
     private Timer? _updateTimer1;
     private Timer? _updateTimer2;
+    private readonly SemaphoreSlim _projectsRefresh = new(1, 1);
+    private readonly SemaphoreSlim _pullRequestsRefresh = new(1, 1);
     private readonly ConcurrentDictionary<string, Guid> _repositoryDirectoryDevOpsRepoIdMapping = new();
     private readonly ConcurrentDictionary<string, PullRequest[]> _pullRequestsPerProject = new();
     private readonly ConcurrentDictionary<string, GitRepository[]> _gitRepositoriesPerProject = new();
@@ -97,6 +99,20 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
 
         return Task.CompletedTask;
     }
+
+    public Task RefreshAsync()
+    {
+        GitHttpClient? client = _azureDevopsGitClient;
+        if (client == null)
+        {
+            _logger.LogDebug("Azure DevOps refresh skipped because the client is not initialized.");
+            return Task.CompletedTask;
+        }
+
+        return RefreshAsync(client);
+    }
+
+    internal Task RefreshAsync(GitHttpClient client) => Task.WhenAll(UpdateProjectsAsync(client), UpdatePullRequests(client));
 
     public async Task CreatePullRequestWithAutoCompleteAsync(IRepository repository, string projectId, List<string> reviewersIds, string toBranch, int mergeStrategy, string? title = null, bool isDraft = false, bool includeWorkItems = true, bool openInBrowser = false, bool deleteSourceBranch = true, bool transitionWorkItems = true, CancellationToken cancellationToken = default)
     {
@@ -241,7 +257,7 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
         RegisterProjectId(projectId);
         if (_gitRepositoriesPerProject.IsEmpty)
         {
-            _ = UpdateProjectsAsync(_azureDevopsGitClient);
+            _ = UpdateProjectsAsync(_azureDevopsGitClient, waitForCurrent: true);
         }
 
         if (_azureDevopsGitClient == null)
@@ -284,17 +300,39 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
         if (!_gitRepositoriesPerProject.ContainsKey(projectId))
         {
             _gitRepositoriesPerProject.AddOrUpdate(projectId, _ => [], (_, gitRepositories) => gitRepositories);
-            _ = UpdateProjectsAsync(_azureDevopsGitClient);
+            _ = UpdateProjectsAsync(_azureDevopsGitClient, waitForCurrent: true);
         }
 
         if (!_pullRequestsPerProject.ContainsKey(projectId))
         {
             _pullRequestsPerProject.AddOrUpdate(projectId, _ => [], (_, prs) => prs);
-            _ = UpdatePullRequests(_azureDevopsGitClient);
+            _ = UpdatePullRequests(_azureDevopsGitClient, waitForCurrent: true);
         }
     }
 
-    internal async Task UpdateProjectsAsync(GitHttpClient? gitClient)
+    internal async Task UpdateProjectsAsync(GitHttpClient? gitClient, bool waitForCurrent = false)
+    {
+        if (waitForCurrent)
+        {
+            await _projectsRefresh.WaitAsync().ConfigureAwait(false);
+        }
+        else if (!await _projectsRefresh.WaitAsync(0).ConfigureAwait(false))
+        {
+            _logger.LogDebug("Azure DevOps repository refresh skipped because one is already running.");
+            return;
+        }
+
+        try
+        {
+            await UpdateProjectsCoreAsync(gitClient).ConfigureAwait(false);
+        }
+        finally
+        {
+            _projectsRefresh.Release();
+        }
+    }
+
+    private async Task UpdateProjectsCoreAsync(GitHttpClient? gitClient)
     {
         var projectIds = _gitRepositoriesPerProject.Keys.ToArray();
 
@@ -347,7 +385,29 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
         }
     }
 
-    internal async Task UpdatePullRequests(GitHttpClient? gitClient)
+    internal async Task UpdatePullRequests(GitHttpClient? gitClient, bool waitForCurrent = false)
+    {
+        if (waitForCurrent)
+        {
+            await _pullRequestsRefresh.WaitAsync().ConfigureAwait(false);
+        }
+        else if (!await _pullRequestsRefresh.WaitAsync(0).ConfigureAwait(false))
+        {
+            _logger.LogDebug("Azure DevOps pull request refresh skipped because one is already running.");
+            return;
+        }
+
+        try
+        {
+            await UpdatePullRequestsCoreAsync(gitClient).ConfigureAwait(false);
+        }
+        finally
+        {
+            _pullRequestsRefresh.Release();
+        }
+    }
+
+    private async Task UpdatePullRequestsCoreAsync(GitHttpClient? gitClient)
     {
         var projectIds = _pullRequestsPerProject.Keys.ToArray();
 

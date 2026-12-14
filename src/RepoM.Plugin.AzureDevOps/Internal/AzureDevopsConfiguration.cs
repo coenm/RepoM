@@ -9,6 +9,7 @@ internal class AzureDevopsConfiguration : IAzureDevopsConfiguration
     {
         AzureDevOpsPersonalAccessToken = config.PersonalAccessToken;
         DefaultProjectId = config.DefaultProjectId;
+        RefreshOnShow = config.RefreshOnShow;
         IntervalUpdatePullRequests = ValidateInterval(config.IntervalUpdatePullRequests, nameof(config.IntervalUpdatePullRequests));
         IntervalUpdateProjects = ValidateInterval(config.IntervalUpdateProjects, nameof(config.IntervalUpdateProjects));
 
@@ -31,6 +32,8 @@ internal class AzureDevopsConfiguration : IAzureDevopsConfiguration
     public TimeSpan IntervalUpdatePullRequests { get; }
 
     public TimeSpan IntervalUpdateProjects { get; }
+
+    public bool RefreshOnShow { get; }
 
     private static TimeSpan ValidateInterval(TimeSpan interval, string setting)
     {

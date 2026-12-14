@@ -447,6 +447,38 @@ public class RepositoryFrontendTests
     }
 
     [WpfFact]
+    public void MainWindow_ShouldNotifyOnlyWhenShownAfterBeingHidden()
+    {
+        _ = Application.Current ?? new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        using var store = new RepositoryStore();
+        var quickFilters = A.Fake<IQuickFilterService>();
+        var window = new MainWindow(RepositoryListViewModelTests.CreateMonitorService(), store,
+            A.Fake<IFavoriteService>(), A.Fake<IRepositoryMonitoringService>(), A.Fake<IRepositoryMonitoringEvents>(),
+            A.Fake<IRepositoryIgnoreStore>(), A.Fake<IAppSettingsService>(), A.Fake<ITranslationService>(),
+            A.Fake<IAppDataPathProvider>(), new MockFileSystem(), new ActionExecutor(new SimpleInjector.Container(), NullLogger.Instance),
+            CreateOrdering(), A.Fake<IThreadDispatcher>(), CreateFiltering(), quickFilters, [A.Fake<INamedQueryParser>()],
+            A.Fake<IModuleManager>(), NullLogger.Instance, A.Fake<IUserMenuActionMenuFactory>(), new ApplicationPresentation(),
+            A.Fake<IRepositoryMatcher>(), new ApplicationUpdate());
+        int shown = 0;
+        window.Shown += (_, _) => shown++;
+
+        try
+        {
+            window.SetReady();
+            window.ShowAndActivate();
+            window.ShowAndActivate();
+            shown.Should().Be(1);
+            window.Close();
+            window.ShowAndActivate();
+            shown.Should().Be(2);
+        }
+        finally
+        {
+            window.Shutdown();
+        }
+    }
+
+    [WpfFact]
     public async Task MainWindow_ShouldRenderRealRepositoryCardsAndPersistHamburgerAppearanceChoices()
     {
         // WPF permits only one Application per test process; shutting it down also disables later resource loads.

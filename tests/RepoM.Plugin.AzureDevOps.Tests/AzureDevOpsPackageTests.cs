@@ -4,6 +4,7 @@ using System;
 using System.Threading.Tasks;
 using FakeItEasy;
 using Microsoft.Extensions.Logging;
+using Newtonsoft.Json;
 using RepoM.Api.Common;
 using RepoM.Core.Plugin;
 using RepoM.Plugin.AzureDevOps.Internal;
@@ -46,7 +47,7 @@ public class AzureDevOpsPackageTests
         // assert
         A.CallTo(() => _packageConfiguration.PersistConfigurationAsync(A<AzureDevopsConfigV2>.That.Matches(c =>
             c.PersonalAccessToken == "PAT" && c.BaseUrl == "https://dev.azure.com/MyOrg" &&
-            c.IntervalUpdatePullRequests == TimeSpan.FromMinutes(4) && c.IntervalUpdateProjects == TimeSpan.FromMinutes(10)), 2))
+            c.IntervalUpdatePullRequests == TimeSpan.FromMinutes(4) && c.IntervalUpdateProjects == TimeSpan.FromMinutes(10) && !c.RefreshOnShow), 2))
             .MustHaveHappenedOnceExactly();
         // implicit, Verify throws when container is not valid.
         _container.Verify(VerificationOption.VerifyAndDiagnose);
@@ -88,6 +89,14 @@ public class AzureDevOpsPackageTests
     }
 
     [Fact]
+    public void ExistingVersion2Configuration_ShouldDefaultRefreshOnShowToFalse()
+    {
+        var settings = JsonConvert.DeserializeObject<AzureDevopsConfigV2>("{}");
+        settings.Should().NotBeNull();
+        settings!.RefreshOnShow.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task RegisterServices_ShouldUseConfiguredProjectAndIntervals()
     {
         var settings = new AzureDevopsConfigV2
@@ -95,6 +104,7 @@ public class AzureDevOpsPackageTests
                 DefaultProjectId = "my-project",
                 IntervalUpdatePullRequests = TimeSpan.FromMinutes(2),
                 IntervalUpdateProjects = TimeSpan.FromHours(1),
+                RefreshOnShow = true,
             };
         A.CallTo(() => _packageConfiguration.GetConfigurationVersionAsync()).Returns(2);
         A.CallTo(() => _packageConfiguration.LoadConfigurationAsync<AzureDevopsConfigV2>()).Returns(settings);
@@ -106,6 +116,7 @@ public class AzureDevOpsPackageTests
         configuration.DefaultProjectId.Should().Be(settings.DefaultProjectId);
         configuration.IntervalUpdatePullRequests.Should().Be(settings.IntervalUpdatePullRequests);
         configuration.IntervalUpdateProjects.Should().Be(settings.IntervalUpdateProjects);
+        configuration.RefreshOnShow.Should().BeTrue();
         A.CallTo(() => _packageConfiguration.PersistConfigurationAsync(A<AzureDevopsConfigV2>._, 2)).MustNotHaveHappened();
     }
 
@@ -124,5 +135,6 @@ public class AzureDevOpsPackageTests
     {
         container.RegisterInstance(_appSettingsService);
         container.RegisterSingleton(A.Dummy<ILogger>);
+        container.RegisterInstance(A.Fake<IApplicationEvents>());
     }
 }

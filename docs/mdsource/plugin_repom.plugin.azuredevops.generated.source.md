@@ -18,7 +18,8 @@ The following default configuration is used:
     "BaseUrl": null,
     "DefaultProjectId": null,
     "IntervalUpdatePullRequests": "00:04:00",
-    "IntervalUpdateProjects": "00:10:00"
+    "IntervalUpdateProjects": "00:10:00",
+    "RefreshOnShow": false
   }
 }
 ```
@@ -31,6 +32,7 @@ To create a PAT, goto `https://dev.azure.com/[my-organisation]/_usersSettings/to
 - `DefaultProjectId`: Default project for pull request actions. RepoM also refreshes this project's repositories and open pull requests at startup for the `has:pr` and `has:prs` filters.
 - `IntervalUpdatePullRequests`: Time between refreshes of open pull requests. Defaults to four minutes.
 - `IntervalUpdateProjects`: Time between refreshes of Azure DevOps projects. Defaults to ten minutes.
+- `RefreshOnShow`: Refresh Azure DevOps repositories and open pull requests when the window becomes visible. Defaults to false.
 
 This module contains the following methods, variables and/or constants:
 

@@ -56,6 +56,8 @@ internal sealed class Bootstrapper
 
     public void RegisterServices(IFileSystem fileSystem, IAppDataPathProvider appDataProvider)
     {
+        Container.Register<ApplicationEvents>(Lifestyle.Singleton);
+        Container.Register<IApplicationEvents>(() => Container.GetInstance<ApplicationEvents>(), Lifestyle.Singleton);
         Container.Register<IApplicationPresentation, ApplicationPresentation>(Lifestyle.Singleton);
         Container.Register<IApplicationUpdate, ApplicationUpdate>(Lifestyle.Singleton);
         Container.RegisterInstance<ObjectCache>(MemoryCache.Default);

@@ -13,4 +13,6 @@ internal interface IAzureDevopsConfiguration
     TimeSpan IntervalUpdatePullRequests { get; }
 
     TimeSpan IntervalUpdateProjects { get; }
+
+    bool RefreshOnShow { get; }
 }

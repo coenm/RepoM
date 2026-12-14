@@ -27,6 +27,9 @@ public class AzureDevopsConfigV2
     /// <summary>Time between refreshes of Azure DevOps projects. Defaults to ten minutes.</summary>
     public TimeSpan IntervalUpdateProjects { get; init; } = TimeSpan.FromMinutes(10);
 
+    /// <summary>Refresh Azure DevOps repositories and open pull requests when the window becomes visible. Defaults to false.</summary>
+    public bool RefreshOnShow { get; init; }
+
     [ModuleConfigurationDefaultValueFactoryMethod]
     internal static AzureDevopsConfigV2 CreateDefault() => new();
 }

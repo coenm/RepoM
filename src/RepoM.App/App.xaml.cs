@@ -21,6 +21,7 @@ using RepoM.UI.Services.HotKey;
 using RepoM.Api;
 using RepoM.Api.IO;
 using RepoM.Core.Plugin.Common;
+using RepoM.Core.Plugin;
 using RepoM.App.Startup;
 using RepoM.UI;
 
@@ -146,6 +147,8 @@ public partial class App : Application
         }
 
         _applicationWindow = _bootstrapper.Container.GetInstance<IApplicationWindow>();
+        ApplicationEvents applicationEvents = _bootstrapper.Container.GetInstance<ApplicationEvents>();
+        _applicationWindow.Shown += (_, _) => applicationEvents.Publish(new WindowShownEvent());
         MainWindow = _applicationWindow.Window;
 
         // Make the UI interactive immediately — don't wait for modules to finish loading.

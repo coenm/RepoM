@@ -102,6 +102,18 @@ public class BootstrapperTests
 
 
     [Fact]
+    public void ApplicationEvents_ShouldResolveAsSharedSingleton()
+    {
+        var sut = new Sut();
+        sut.Container.Options.EnableAutoVerification = false;
+        sut.RegisterServices(A.Dummy<IFileSystem>(), A.Dummy<IAppDataPathProvider>());
+        sut.RegisterLogging(A.Fake<ILoggerFactory>());
+
+        var events = sut.Container.GetInstance<IApplicationEvents>();
+        sut.Container.GetInstance<IApplicationEvents>().Should().BeSameAs(events);
+    }
+
+    [Fact]
     public void RegisterLogging_ShouldNotThrow()
     {
         var sut = new Sut();
