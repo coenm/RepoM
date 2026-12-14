@@ -156,17 +156,7 @@ stages:
             ArtifactName: 'VerifyResults'
 
 
-        # - task: DotNetCoreCLI@2
-        #   displayName: 🧪 Dotnet Test SystemTest
-        #   inputs:
-        #     command: test
-        #     projects: 'tests/**/SystemTests.csproj'
-        #     arguments: >-
-        #       --no-build --configuration $(buildConfiguration) 
-        #       -- --output Detailed 
-        #       --report-trx 
-        #       --coverage --coverage-output coverage.cobertura.xml --coverage-output-format cobertura
-        #     publishTestResults: true
+        - template: Templates/system-tests.yaml
 
         - template: Templates/publish-code-analysis.yaml
 
