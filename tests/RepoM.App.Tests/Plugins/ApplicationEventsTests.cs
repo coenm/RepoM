@@ -76,18 +76,20 @@ public class ApplicationEventsTests
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using IDisposable subscription = events.SubscribeAsync(events.Observe<WindowShownEvent>(), async _ =>
+        using (events.SubscribeAsync(events.Observe<WindowShownEvent>(), async _ =>
+            {
+                started.TrySetResult();
+                await release.Task;
+                completed.TrySetResult();
+            }))
         {
-            started.TrySetResult();
-            await release.Task;
-            completed.TrySetResult();
-        });
+            events.Publish(new WindowShownEvent());
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));    
+        }
 
-        events.Publish(new WindowShownEvent());
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        subscription.Dispose();
         release.SetResult();
         await completed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        completed.Task.IsCompletedSuccessfully.Should().BeTrue();
     }
 
     [Fact]

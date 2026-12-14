@@ -1,6 +1,7 @@
 # Testing
 
 Prefer AwesomeAssertions for unit test assertions over xUnit.Assert or TUnit.Assert.
+Every test must include at least one explicit assertion, including asynchronous tests, to satisfy Sonar rule csharpsquid:S2699.
 
 # Synchronization
 
