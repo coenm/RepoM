@@ -29,16 +29,23 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
 
     private Timer? _updateTimer1;
     private Timer? _updateTimer2;
+    private readonly SemaphoreSlim _projectsRefresh = new(1, 1);
+    private readonly SemaphoreSlim _pullRequestsRefresh = new(1, 1);
     private readonly ConcurrentDictionary<string, Guid> _repositoryDirectoryDevOpsRepoIdMapping = new();
     private readonly ConcurrentDictionary<string, PullRequest[]> _pullRequestsPerProject = new();
     private readonly ConcurrentDictionary<string, GitRepository[]> _gitRepositoriesPerProject = new();
-    private readonly ConcurrentDictionary<Guid, GitRepository> _devOpsGitRepositories = new(); // Guid is the repository guid.
 
     public AzureDevOpsPullRequestService(IAzureDevopsConfiguration configuration, ILogger logger)
     {
         _httpClient = new();
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+
+        if (!string.IsNullOrWhiteSpace(configuration.DefaultProjectId))
+        {
+            _gitRepositoriesPerProject.TryAdd(configuration.DefaultProjectId, []);
+            _pullRequestsPerProject.TryAdd(configuration.DefaultProjectId, []);
+        }
 
         try
         {
@@ -87,11 +94,25 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
             return Task.CompletedTask;
         }
 
-        _updateTimer1 = new Timer(async _ => await UpdatePullRequests(_azureDevopsGitClient), null, TimeSpan.FromSeconds(5), TimeSpan.FromMinutes(4));
-        _updateTimer2 = new Timer(async _ => await UpdateProjectsAsync(_azureDevopsGitClient), null, TimeSpan.FromSeconds(7), TimeSpan.FromMinutes(10));
+        _updateTimer1 = new Timer(async _ => await UpdatePullRequests(_azureDevopsGitClient), null, TimeSpan.FromSeconds(5), _configuration.IntervalUpdatePullRequests);
+        _updateTimer2 = new Timer(async _ => await UpdateProjectsAsync(_azureDevopsGitClient), null, TimeSpan.FromSeconds(7), _configuration.IntervalUpdateProjects);
 
         return Task.CompletedTask;
     }
+
+    public Task RefreshAsync()
+    {
+        GitHttpClient? client = _azureDevopsGitClient;
+        if (client == null)
+        {
+            _logger.LogDebug("Azure DevOps refresh skipped because the client is not initialized.");
+            return Task.CompletedTask;
+        }
+
+        return RefreshAsync(client);
+    }
+
+    internal Task RefreshAsync(GitHttpClient client) => Task.WhenAll(UpdateProjectsAsync(client), UpdatePullRequests(client));
 
     public async Task CreatePullRequestWithAutoCompleteAsync(IRepository repository, string projectId, List<string> reviewersIds, string toBranch, int mergeStrategy, string? title = null, bool isDraft = false, bool includeWorkItems = true, bool openInBrowser = false, bool deleteSourceBranch = true, bool transitionWorkItems = true, CancellationToken cancellationToken = default)
     {
@@ -215,31 +236,20 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
 
     public int CountPullRequests(IRepository repository)
     {
-        var isRepositoryKnown = _repositoryDirectoryDevOpsRepoIdMapping.TryGetValue(repository.SafePath, out Guid repoIdGuid);
-
-        if (!isRepositoryKnown)
-        {
-            try
-            {
-                repoIdGuid = FindRepositoryGuid(repository);
-
-                if (repoIdGuid != Guid.Empty)
-                {
-                    _repositoryDirectoryDevOpsRepoIdMapping.AddOrUpdate(repository.SafePath, _ => repoIdGuid, (_, _) => repoIdGuid);
-                }
-            }
-            catch (Exception)
-            {
-                return 0;
-            }
-        }
+        var repoIdGuid = ResolveRepositoryGuidFromCache(repository, null);
 
         if (repoIdGuid == Guid.Empty)
         {
             return 0;
         }
 
-        return _pullRequestsPerProject.Values.Sum(prs => prs.Count(x => x.RepositoryId.Equals(repoIdGuid)));
+        var result =  _pullRequestsPerProject.Values.Sum(prs => prs.Count(x => x.RepositoryId.Equals(repoIdGuid)));
+        if (result > 0)
+        {
+            return result;
+        }
+
+        return 0;
     }
 
     public IReadOnlyList<PullRequest> GetPullRequests(IRepository repository, string projectId, string? repoId)
@@ -247,7 +257,7 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
         RegisterProjectId(projectId);
         if (_gitRepositoriesPerProject.IsEmpty)
         {
-            _ = UpdateProjectsAsync(_azureDevopsGitClient);
+            _ = UpdateProjectsAsync(_azureDevopsGitClient, waitForCurrent: true);
         }
 
         if (_azureDevopsGitClient == null)
@@ -290,17 +300,39 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
         if (!_gitRepositoriesPerProject.ContainsKey(projectId))
         {
             _gitRepositoriesPerProject.AddOrUpdate(projectId, _ => [], (_, gitRepositories) => gitRepositories);
-            _ = UpdateProjectsAsync(_azureDevopsGitClient);
+            _ = UpdateProjectsAsync(_azureDevopsGitClient, waitForCurrent: true);
         }
 
         if (!_pullRequestsPerProject.ContainsKey(projectId))
         {
             _pullRequestsPerProject.AddOrUpdate(projectId, _ => [], (_, prs) => prs);
-            _ = UpdatePullRequests(_azureDevopsGitClient);
+            _ = UpdatePullRequests(_azureDevopsGitClient, waitForCurrent: true);
         }
     }
 
-    private async Task UpdateProjectsAsync(GitHttpClient? gitClient)
+    internal async Task UpdateProjectsAsync(GitHttpClient? gitClient, bool waitForCurrent = false)
+    {
+        if (waitForCurrent)
+        {
+            await _projectsRefresh.WaitAsync().ConfigureAwait(false);
+        }
+        else if (!await _projectsRefresh.WaitAsync(0).ConfigureAwait(false))
+        {
+            _logger.LogDebug("Azure DevOps repository refresh skipped because one is already running.");
+            return;
+        }
+
+        try
+        {
+            await UpdateProjectsCoreAsync(gitClient).ConfigureAwait(false);
+        }
+        finally
+        {
+            _projectsRefresh.Release();
+        }
+    }
+
+    private async Task UpdateProjectsCoreAsync(GitHttpClient? gitClient)
     {
         var projectIds = _gitRepositoriesPerProject.Keys.ToArray();
 
@@ -342,7 +374,7 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
                     continue;
                 }
 
-                _logger.LogInformation("Updating repositories {Count}", projectId.Length);
+                _logger.LogInformation("Updating repositories {Count}", repositories.Count);
                 _gitRepositoriesPerProject.AddOrUpdate(projectId, _ => [.. repositories,], (_, _) => [.. repositories,]);
             }
             catch (Exception e)
@@ -353,7 +385,29 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
         }
     }
 
-    private async Task UpdatePullRequests(GitHttpClient? gitClient)
+    internal async Task UpdatePullRequests(GitHttpClient? gitClient, bool waitForCurrent = false)
+    {
+        if (waitForCurrent)
+        {
+            await _pullRequestsRefresh.WaitAsync().ConfigureAwait(false);
+        }
+        else if (!await _pullRequestsRefresh.WaitAsync(0).ConfigureAwait(false))
+        {
+            _logger.LogDebug("Azure DevOps pull request refresh skipped because one is already running.");
+            return;
+        }
+
+        try
+        {
+            await UpdatePullRequestsCoreAsync(gitClient).ConfigureAwait(false);
+        }
+        finally
+        {
+            _pullRequestsRefresh.Release();
+        }
+    }
+
+    private async Task UpdatePullRequestsCoreAsync(GitHttpClient? gitClient)
     {
         var projectIds = _pullRequestsPerProject.Keys.ToArray();
 
@@ -368,6 +422,8 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
             _logger.LogWarning("GitClient is null, Cannot Update pull requests.");
             return;
         }
+
+        _logger.LogInformation("Starting Azure DevOps pull request refresh for {ProjectCount} projects.", projectIds.Length);
 
         foreach (var projectId in projectIds)
         {
@@ -385,8 +441,8 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
 
                 if (result.Count == 0)
                 {
-                    _logger.LogInformation("No PRs found for project {ProjectId}.", projectId);
                     _pullRequestsPerProject.AddOrUpdate(projectId, _ => [], (_, _) => []);
+                    _logger.LogInformation("Cached {PullRequestCount} open Azure DevOps pull requests for project {ProjectId}.", 0, projectId);
                     continue;
                 }
 
@@ -398,8 +454,8 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
                                                  pr.Title,
                                                  CreatePullRequestUrl(repos?.SingleOrDefault(r => r.Id == pr.Repository.Id) ?? pr.Repository, pr)))
                                              .ToArray();
-                _logger.LogInformation("Updating PRs {Count}", pullRequests.Length);
                 _pullRequestsPerProject.AddOrUpdate(projectId, _ => pullRequests, (_, _) => pullRequests);
+                _logger.LogInformation("Cached {PullRequestCount} open Azure DevOps pull requests for project {ProjectId}.", pullRequests.Length, projectId);
             }
             catch (Exception e)
             {
@@ -419,10 +475,7 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
                 // don't care for now as we catch the exceptions.
                 List<GitRepository> repos = await _azureDevopsGitClient.GetRepositoriesAsync(projectId, includeLinks: true, includeAllUrls: true, includeHidden: true, cancellationToken: cancellationToken);
 
-                foreach (GitRepository r in repos)
-                {
-                    _devOpsGitRepositories.AddOrUpdate(r.Id, _ => r, (_, _) => r);
-                }
+                _gitRepositoriesPerProject[projectId] = [.. repos];
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -470,30 +523,35 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
 
     private Guid FindRepositoryGuid(IRepository repository)
     {
-        var searchRepoUrl = GetRepositorySearchUrl(repository);
+        var origin = repository.Remotes.FirstOrDefault(x => x.Key.Equals("origin", StringComparison.OrdinalIgnoreCase));
+        var searchRepoUrl = NormalizeCloneUrl(origin?.Url);
 
-        if (_devOpsGitRepositories.IsEmpty)
+        if (string.IsNullOrEmpty(searchRepoUrl))
         {
             return Guid.Empty;
         }
 
-        GitRepository[] selectedRepos = _devOpsGitRepositories.Values
-            .Where(x => x.ValidRemoteUrls.Any(u => u.Equals(searchRepoUrl, StringComparison.OrdinalIgnoreCase)))
+        var selectedRepos = _gitRepositoriesPerProject.Values.SelectMany(repos => repos)
+            .Where(repo => Matches(repo.RemoteUrl) || Matches(repo.SshUrl) || repo.ValidRemoteUrls?.Any(Matches) == true)
+            .Select(repo => repo.Id)
+            .Distinct()
+            .Take(2)
             .ToArray();
 
         if (selectedRepos.Length == 0)
         {
-            _logger.LogWarning("No repository found for url {SearchRepoUrl}", searchRepoUrl);
             return Guid.Empty;
         }
 
         if (selectedRepos.Length > 1)
         {
-            _logger.LogWarning("Multiple repositories found for url {SearchRepoUrl}", searchRepoUrl);
+            _logger.LogWarning("Multiple Azure DevOps repositories match the origin of {RepositoryName}.", repository.Name);
             return Guid.Empty;
         }
 
-        return selectedRepos[0].Id;
+        return selectedRepos[0];
+
+        bool Matches(string? candidate) => searchRepoUrl.Equals(NormalizeCloneUrl(candidate), StringComparison.OrdinalIgnoreCase);
     }
 
     private static string CreatePullRequestUrl(GitRepository repo, GitPullRequest pr)
@@ -507,17 +565,13 @@ internal sealed class AzureDevOpsPullRequestService : IAzureDevOpsPullRequestSer
         return $"{webUrl}/pullrequest/{prId}";
     }
 
-    private static string GetRepositorySearchUrl(IRepository repository)
+    private static string? NormalizeCloneUrl(string? url)
     {
-        var urlString = repository.Remotes.SingleOrDefault(x => x.Key.Equals("Origin", StringComparison.OrdinalIgnoreCase))?.Url ?? string.Empty;
-
-        if (string.IsNullOrWhiteSpace(urlString))
+        if (Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) && uri.Scheme is "https" or "http")
         {
-            return urlString;
+            return uri.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.UriEscaped).TrimEnd('/');
         }
 
-        var url = new Uri(urlString);
-        var searchRepoUrl = url.Scheme + "://" + url.Host + url.LocalPath;
-        return searchRepoUrl;
+        return url?.TrimEnd('/');
     }
 }

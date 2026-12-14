@@ -23,9 +23,9 @@ Action to open the default webbrowser and go to the origin remote webinterface. 
 
 Properties:
 
-- `name`: Name of the menu item. ([Text](repository_action_types.md#text))
-- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate))
-- `first-only`: Single menu for the first remote. ([Predicate](repository_action_types.md#predicate))
+- `name`: Name of the menu item. ([Text](repository_action_types.md#text), optional)
+- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate), optional, defaults to `true`)
+- `first-only`: Single menu for the first remote. ([Predicate](repository_action_types.md#predicate), optional, defaults to `false`)
 
 ### Example
 
@@ -38,10 +38,10 @@ Action to excute a command (related to the repository)
 
 Properties:
 
-- `name`: Name of the menu item. ([Text](repository_action_types.md#text))
-- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate))
+- `name`: Name of the menu item. ([Text](repository_action_types.md#text), optional)
+- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate), optional, defaults to `true`)
 - `command`: The command to execute. ([Text](repository_action_types.md#text))
-- `arguments`: Arguments for the command. ([Text](repository_action_types.md#text))
+- `arguments`: Arguments for the command. ([Text](repository_action_types.md#text), optional)
 
 ### Example
 
@@ -54,11 +54,11 @@ Action to excute an application with additional arguments. This action is almost
 
 Properties:
 
-- `name`: Name of the menu item. ([Text](repository_action_types.md#text))
-- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate))
+- `name`: Name of the menu item. ([Text](repository_action_types.md#text), optional)
+- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate), optional, defaults to `true`)
 - `executable`: The executable. ([Text](repository_action_types.md#text))
-- `arguments`: Arguments for the executable. ([Text](repository_action_types.md#text))
-- `context`: The context in which the action is available. ([Context](repository_action_types.md#context))
+- `arguments`: Arguments for the executable. ([Text](repository_action_types.md#text), optional)
+- `context`: The context in which the action is available. ([Context](repository_action_types.md#context), optional)
 
 ### Example
 
@@ -71,11 +71,11 @@ Action to create a folder (sub menu) in the context menu of the repository allow
 
 Properties:
 
-- `actions`: List of actions. ([ActionMenu](repository_action_types.md#actions))
-- `name`: Name of the menu item. ([Text](repository_action_types.md#text))
-- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate))
-- `context`: The context in which the action is available. ([Context](repository_action_types.md#context))
-- `is-deferred`: Whether the folder is deferred. ([Predicate](repository_action_types.md#predicate))
+- `actions`: List of actions. ([ActionMenu](repository_action_types.md#actions), optional)
+- `name`: Name of the menu item. ([Text](repository_action_types.md#text), optional)
+- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate), optional, defaults to `true`)
+- `context`: The context in which the action is available. ([Context](repository_action_types.md#context), optional)
+- `is-deferred`: Whether the folder is deferred. ([Predicate](repository_action_types.md#predicate), optional, defaults to `false`)
 
 ### Example
 
@@ -88,12 +88,12 @@ Action to create repeated actions based on a variable.
 
 Properties:
 
-- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate))
-- `context`: The context in which the action is available. ([Context](repository_action_types.md#context))
-- `iteration-context`: Additional context added for each iteration. ([Context](repository_action_types.md#context))
+- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate), optional, defaults to `true`)
+- `context`: The context in which the action is available. ([Context](repository_action_types.md#context), optional)
+- `iteration-context`: Additional context added for each iteration. ([Context](repository_action_types.md#context), optional)
 - `enumerable`: The list of items to enumerate on. (Variable)
-- `variable`: The name of the variable to access to current enumeration of the  items. For each iteration, the variable `{var.name}` has the value of the current iteration. (string?, optional)
-- `skip`: Predicate to skip the current item. ([Predicate](repository_action_types.md#predicate))
+- `variable`: The name of the variable to access to current enumeration of the  items. For each iteration, the variable `{var.name}` has the value of the current iteration. (string?)
+- `skip`: Predicate to skip the current item. ([Predicate](repository_action_types.md#predicate), optional, defaults to `false`)
 - `actions`: List of repeated actions. ([ActionMenu](repository_action_types.md#actions))
 
 ### Example
@@ -109,8 +109,8 @@ This action will create a menu and sub menus with all local and remote branches 
 
 Properties:
 
-- `name`: Name of the menu item. ([Text](repository_action_types.md#text))
-- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate))
+- `name`: Name of the menu item. ([Text](repository_action_types.md#text), optional, defaults to `Checkout`)
+- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate), optional, defaults to `true`)
 
 ### Example
 
@@ -123,8 +123,8 @@ Action to execute a `git fetch` command.
 
 Properties:
 
-- `name`: Name of the menu item. ([Text](repository_action_types.md#text))
-- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate))
+- `name`: Name of the menu item. ([Text](repository_action_types.md#text), optional, defaults to `Fetch`)
+- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate), optional, defaults to `true`)
 
 ### Example
 
@@ -137,8 +137,8 @@ Action to execute a `git pull` command.
 
 Properties:
 
-- `name`: Name of the menu item. ([Text](repository_action_types.md#text))
-- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate))
+- `name`: Name of the menu item. ([Text](repository_action_types.md#text), optional, defaults to `Pull`)
+- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate), optional, defaults to `true`)
 
 ### Example
 
@@ -151,8 +151,8 @@ Action to execute a `git push` command.
 
 Properties:
 
-- `name`: Name of the menu item. ([Text](repository_action_types.md#text))
-- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate))
+- `name`: Name of the menu item. ([Text](repository_action_types.md#text), optional, defaults to `Push`)
+- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate), optional, defaults to `true`)
 
 ### Example
 
@@ -166,9 +166,9 @@ To undo this action, clear all ignored repositories or manually edit the ignored
 
 Properties:
 
-- `name`: Name of the menu item. ([Text](repository_action_types.md#text))
-- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate))
-- `context`: The context in which the action is available. ([Context](repository_action_types.md#context))
+- `name`: Name of the menu item. ([Text](repository_action_types.md#text), optional, defaults to `Ignore`)
+- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate), optional, defaults to `true`)
+- `context`: The context in which the action is available. ([Context](repository_action_types.md#context), optional)
 
 ### Example
 
@@ -181,10 +181,10 @@ Textual action to display some text in the action menu.
 
 Properties:
 
-- `name`: Name of the menu item. ([Text](repository_action_types.md#text))
-- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate))
-- `enabled`: Show the menu as enabled (clickable) or disabled. ([Predicate](repository_action_types.md#predicate))
-- `context`: The context in which the action is available. ([Context](repository_action_types.md#context))
+- `name`: Name of the menu item. ([Text](repository_action_types.md#text), optional)
+- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate), optional, defaults to `true`)
+- `enabled`: Show the menu as enabled (clickable) or disabled. ([Predicate](repository_action_types.md#predicate), optional, defaults to `true`)
+- `context`: The context in which the action is available. ([Context](repository_action_types.md#context), optional)
 
 ### Example
 
@@ -198,9 +198,9 @@ Pinning a repository allowed custom filtering, ordering and searching.
 
 Properties:
 
-- `name`: Name of the menu item. ([Text](repository_action_types.md#text))
-- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate))
-- `context`: The context in which the action is available. ([Context](repository_action_types.md#context))
+- `name`: Name of the menu item. ([Text](repository_action_types.md#text), optional, defaults to `(Un)Pin repository`)
+- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate), optional, defaults to `true`)
+- `context`: The context in which the action is available. ([Context](repository_action_types.md#context), optional)
 - `mode`: The pin mode. Should be `toggle`, `pin`, or `un-pin`. Default value is `toggle`. 
 
 ### Example
@@ -214,8 +214,8 @@ Creates a visual separator in the action menu.
 
 Properties:
 
-- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate))
-- `context`: The context in which the action is available. ([Context](repository_action_types.md#context))
+- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate), optional, defaults to `true`)
+- `context`: The context in which the action is available. ([Context](repository_action_types.md#context), optional)
 
 ### Example
 
@@ -228,10 +228,10 @@ Action to open the url in the default browser.
 
 Properties:
 
-- `name`: Name of the menu item. ([Text](repository_action_types.md#text))
-- `url`: The URL to browse to. ([Text](repository_action_types.md#text))
-- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate))
-- `context`: The context in which the action is available. ([Context](repository_action_types.md#context))
+- `name`: Name of the menu item. ([Text](repository_action_types.md#text), optional)
+- `url`: The URL to browse to. ([Text](repository_action_types.md#text), optional)
+- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate), optional, defaults to `true`)
+- `context`: The context in which the action is available. ([Context](repository_action_types.md#context), optional)
 
 ### Example
 

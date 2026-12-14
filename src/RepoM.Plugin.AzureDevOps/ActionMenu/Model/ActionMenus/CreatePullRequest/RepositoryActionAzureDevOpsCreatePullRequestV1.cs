@@ -2,6 +2,8 @@ namespace RepoM.Plugin.AzureDevOps.ActionMenu.Model.ActionMenus.CreatePullReques
 
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.Threading.Tasks;
+using RepoM.ActionMenu.Interface.ActionMenuFactory;
 using RepoM.ActionMenu.Interface.YamlModel;
 using RepoM.ActionMenu.Interface.YamlModel.ActionMenus;
 using RepoM.ActionMenu.Interface.YamlModel.Templating;
@@ -33,15 +35,14 @@ internal class RepositoryActionAzureDevOpsCreatePullRequestV1 : IMenuAction, ICo
     public Text Name { get; set; } = null!;
 
     /// <summary>
-    /// The azure devops project id.
+    /// Overrides `DefaultProjectId` for this pull request. If both are blank, the action is hidden.
     /// </summary>
-    [Required]
     [Text]
     public Text ProjectId { get; set; } = null!;
 
     /// <summary>
     /// Pull Request title. When not provided, the title will be defined based on the branch name.
-    /// Title will be the last part of the branchname split on `/`, so `feature/123-testBranch` will result in title `123-testBranch`
+    /// Title will be the last part of the branch name split on `/`, so `feature/123-testBranch` will result in title `123-testBranch`
     /// </summary>
     /// <example>
     /// `{{ repository.branch | string.replace "feature/" "" | string.truncate 16 "..." }}`
@@ -54,13 +55,14 @@ internal class RepositoryActionAzureDevOpsCreatePullRequestV1 : IMenuAction, ICo
     /// Name of the branch the pull request should be merged into. For instance `develop`, or `main`.
     /// </summary>
     [Text]
+    [Required]
     public Text ToBranch { get; set; } = null!;
 
     /// <summary>
     /// List of reviewer ids. The id should be a valid Azure DevOps user id (i.e. GUID).
     /// </summary>
     [PropertyType(typeof(List<string>))] 
-    public List<Text> ReviewerIds { get; set; } = new();
+    public List<Text> ReviewerIds { get; set; } = [];
 
     /// <summary>
     /// Boolean specifying if th PR should be marked as draft.
@@ -92,6 +94,12 @@ internal class RepositoryActionAzureDevOpsCreatePullRequestV1 : IMenuAction, ICo
     /// </summary>
     public AutoCompleteOptionsV1? AutoComplete { get; set; }
     
+    internal async Task<string?> ResolveProjectIdAsync(IActionMenuGenerationContext context, string? defaultProjectId)
+    {
+        var projectId = await ProjectId.RenderAsync(context).ConfigureAwait(false);
+        return string.IsNullOrWhiteSpace(projectId) ? defaultProjectId : projectId;
+    }
+
     public override string ToString()
     {
         return $"({TYPE_VALUE})";

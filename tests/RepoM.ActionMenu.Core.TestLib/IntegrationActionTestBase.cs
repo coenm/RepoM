@@ -54,6 +54,7 @@ public abstract class IntegrationActionTestBase
         Bootstrapper.RegisterActionMenuLibrary();
 
         Bootstrapper.Container.RegisterInstance(AppSettingsService);
+        Bootstrapper.Container.RegisterInstance(A.Fake<IApplicationEvents>());
 
         Bootstrapper.Container.Options.AllowOverridingRegistrations = true;
         Bootstrapper.Container.Options.EnableAutoVerification = false;

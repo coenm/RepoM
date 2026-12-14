@@ -30,6 +30,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <AssemblyAttribute Include="System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverageAttribute" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Update="Templates\*.*">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>

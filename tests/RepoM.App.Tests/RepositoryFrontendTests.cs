@@ -47,9 +47,18 @@ using RepoM.Tests.TestFramework;
 using Xunit;
 
 [DisableParallelization]
-[WpfDesktop]
+[Collection(RepositoryWpfStaCollection.Name)]
 public class RepositoryFrontendTests
 {
+    private readonly RepositoryWpfStaFixture _wpf;
+
+    public RepositoryFrontendTests(RepositoryWpfStaFixture wpf)
+    {
+        _wpf = wpf;
+    }
+
+    private Task RunOnWpfDispatcherAsync(Func<Task> action) => _wpf.RunAsync(action);
+
     [WpfFact]
     public void ApplicationResources_ShouldLoadFromUiAssembly()
     {
@@ -447,37 +456,73 @@ public class RepositoryFrontendTests
     }
 
     [WpfFact]
+    public Task MainWindow_ShouldNotifyOnlyWhenShownAfterBeingHidden()
+    {
+        return RunOnWpfDispatcherAsync(() =>
+        {
+            using var store = new RepositoryStore();
+            var quickFilters = A.Fake<IQuickFilterService>();
+            var window = new MainWindow(RepositoryListViewModelTests.CreateMonitorService(), store,
+                A.Fake<IFavoriteService>(), A.Fake<IRepositoryMonitoringService>(), A.Fake<IRepositoryMonitoringEvents>(),
+                A.Fake<IRepositoryIgnoreStore>(), A.Fake<IAppSettingsService>(), A.Fake<ITranslationService>(),
+                A.Fake<IAppDataPathProvider>(), new MockFileSystem(), new ActionExecutor(new SimpleInjector.Container(), NullLogger.Instance),
+                CreateOrdering(), A.Fake<IThreadDispatcher>(), CreateFiltering(), quickFilters, [A.Fake<INamedQueryParser>()],
+                A.Fake<IModuleManager>(), NullLogger.Instance, A.Fake<IUserMenuActionMenuFactory>(), new ApplicationPresentation(),
+                A.Fake<IRepositoryMatcher>(), new ApplicationUpdate());
+            int shown = 0;
+            window.Shown += (_, _) => shown++;
+
+            try
+            {
+                window.SetReady();
+                window.ShowAndActivate();
+                window.ShowAndActivate();
+                shown.Should().Be(1);
+                window.Close();
+                window.ShowAndActivate();
+                shown.Should().Be(2);
+            }
+            finally
+            {
+                window.Shutdown();
+            }
+
+            return Task.CompletedTask;
+        });
+    }
+
+    [WpfFact]
     public async Task MainWindow_ShouldRenderRealRepositoryCardsAndPersistHamburgerAppearanceChoices()
     {
-        // WPF permits only one Application per test process; shutting it down also disables later resource loads.
-        _ = Application.Current ?? new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        var files = new MockFileSystem();
-        var paths = A.Fake<IAppDataPathProvider>();
-        A.CallTo(() => paths.AppDataPath).Returns(@"C:\TestSettings");
-        var settings = new FileAppSettingsService(paths, files, NullLogger.Instance)
+        await RunOnWpfDispatcherAsync(async () =>
         {
-            Theme = AppTheme.Light,
-            EnableAnimations = false,
-        };
-        using var store = new RepositoryStore();
-        var favorites = A.Fake<IFavoriteService>();
-        var monitoring = A.Fake<IRepositoryMonitoringService>();
-        var quickFilters = A.Fake<IQuickFilterService>();
-        A.CallTo(() => quickFilters.FindByQuery(A<IQuery>._)).Returns(null);
-        var menuFactory = A.Fake<IUserMenuActionMenuFactory>();
-        var window = new MainWindow(RepositoryListViewModelTests.CreateMonitorService(), store, favorites, monitoring,
-            A.Fake<IRepositoryMonitoringEvents>(), A.Fake<IRepositoryIgnoreStore>(), settings,
-            A.Fake<ITranslationService>(), A.Fake<IAppDataPathProvider>(), new MockFileSystem(),
-            new ActionExecutor(new SimpleInjector.Container(), NullLogger.Instance), CreateOrdering(), A.Fake<IThreadDispatcher>(),
-            CreateFiltering(), quickFilters, [A.Fake<INamedQueryParser>()], A.Fake<IModuleManager>(),
-            NullLogger.Instance, menuFactory, new ApplicationPresentation(), A.Fake<IRepositoryMatcher>(), new ApplicationUpdate());
-        window.Resources.MergedDictionaries.Add(new ResourceDictionary
-        {
-            Source = new Uri("/RepoM.UI;component/i18n/en-us.xaml", UriKind.Relative),
-        });
+            var files = new MockFileSystem();
+            var paths = A.Fake<IAppDataPathProvider>();
+            A.CallTo(() => paths.AppDataPath).Returns(@"C:\TestSettings");
+            var settings = new FileAppSettingsService(paths, files, NullLogger.Instance)
+            {
+                Theme = AppTheme.Light,
+                EnableAnimations = false,
+            };
+            using var store = new RepositoryStore();
+            var favorites = A.Fake<IFavoriteService>();
+            var monitoring = A.Fake<IRepositoryMonitoringService>();
+            var quickFilters = A.Fake<IQuickFilterService>();
+            A.CallTo(() => quickFilters.FindByQuery(A<IQuery>._)).Returns(null);
+            var menuFactory = A.Fake<IUserMenuActionMenuFactory>();
+            var window = new MainWindow(RepositoryListViewModelTests.CreateMonitorService(), store, favorites, monitoring,
+                A.Fake<IRepositoryMonitoringEvents>(), A.Fake<IRepositoryIgnoreStore>(), settings,
+                A.Fake<ITranslationService>(), A.Fake<IAppDataPathProvider>(), new MockFileSystem(),
+                new ActionExecutor(new SimpleInjector.Container(), NullLogger.Instance), CreateOrdering(), A.Fake<IThreadDispatcher>(),
+                CreateFiltering(), quickFilters, [A.Fake<INamedQueryParser>()], A.Fake<IModuleManager>(),
+                NullLogger.Instance, menuFactory, new ApplicationPresentation(), A.Fake<IRepositoryMatcher>(), new ApplicationUpdate());
+            window.Resources.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = new Uri("/RepoM.UI;component/i18n/en-us.xaml", UriKind.Relative),
+            });
 
-        try
-        {
+            try
+            {
             window.SetReady();
             window.Show();
             store.AddOrUpdate(new RepositoryInfo
@@ -585,6 +630,7 @@ public class RepositoryFrontendTests
         {
             window.Shutdown();
         }
+        });
     }
 
     private static T FindChild<T>(DependencyObject parent) where T : DependencyObject

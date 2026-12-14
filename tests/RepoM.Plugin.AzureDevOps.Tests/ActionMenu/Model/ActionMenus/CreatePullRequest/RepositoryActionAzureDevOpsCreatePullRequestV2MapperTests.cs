@@ -12,12 +12,13 @@ using RepoM.ActionMenu.Interface.UserInterface;
 using RepoM.ActionMenu.Interface.YamlModel;
 using RepoM.Core.Plugin.Repository;
 using RepoM.Plugin.AzureDevOps.ActionMenu.Model.ActionMenus.CreatePullRequest;
+using RepoM.Plugin.AzureDevOps.Internal;
 using VerifyXunit;
 using Xunit;
 
 public class RepositoryActionAzureDevOpsCreatePullRequestV2MapperTests
 {
-    private readonly RepositoryActionAzureDevOpsCreatePullRequestV2Mapper _sut = new (NullLogger.Instance);
+    private readonly RepositoryActionAzureDevOpsCreatePullRequestV2Mapper _sut = new (NullLogger.Instance, A.Fake<IAzureDevopsConfiguration>());
     private readonly RepositoryActionAzureDevOpsCreatePullRequestV2 _action;
     private readonly IActionMenuGenerationContext _context;
     private readonly IRepository _repository;

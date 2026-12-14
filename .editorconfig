@@ -286,9 +286,17 @@ dotnet_naming_rule.all.style = UpperCamelCase
 dotnet_naming_rule.all.symbols = all
 dotnet_naming_rule.all.severity = error
 
+
+##
+
+dotnet_code_quality.CA1873.max_log_level = debug
+
 ###############################
 # Diagnostics                 #
 ###############################
+
+# CS1591: Missing XML comment for publicly visible type or member
+dotnet_diagnostic.CA1873.severity = suggestion
 
 # CS1591: Missing XML comment for publicly visible type or member
 dotnet_diagnostic.CS1591.severity = none

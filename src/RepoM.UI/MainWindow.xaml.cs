@@ -47,6 +47,8 @@ using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 /// </summary>
 public partial class MainWindow : IApplicationWindow
 {
+    public event EventHandler? Shown;
+
     Window IApplicationWindow.Window => this;
 
     private readonly IRepositoryMatcher _repositoryMatcher;
@@ -97,6 +99,7 @@ public partial class MainWindow : IApplicationWindow
     private readonly CompositeDisposable _disposables = new();
     private bool _isScanning;
     private bool _isShuttingDown;
+    private bool _windowShown;
     private readonly WindowThemeController _themeController;
     private readonly IApplicationPresentation _presentation;
 
@@ -343,6 +346,7 @@ public partial class MainWindow : IApplicationWindow
     /// </summary>
     private void HideWindow()
     {
+        _windowShown = false;
         if (!_presentation.UseTray)
         {
             Close();
@@ -459,10 +463,17 @@ public partial class MainWindow : IApplicationWindow
     {
         Dispatcher.Invoke(() =>
             {
+                bool wasHidden = !_windowShown;
                 Opacity = 0;
                 PlaceFormByTaskBarLocation();
                 Show();
+                _windowShown = true;
                 Activate();
+                if (wasHidden && _windowShown)
+                {
+                    Shown?.Invoke(this, EventArgs.Empty);
+                }
+
                 txtFilter.Focus();
                 txtFilter.SelectAll();
                 AnimateWindowAppearance();
