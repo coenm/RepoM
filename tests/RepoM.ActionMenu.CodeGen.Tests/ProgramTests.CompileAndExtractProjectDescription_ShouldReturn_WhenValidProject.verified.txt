@@ -7,6 +7,7 @@
     {
       ActionMenuProperties: [
         {
+          IsOptional: true,
           IsTemplate: true,
           IsPredicate: false,
           IsContext: false,
@@ -30,6 +31,7 @@ Menu item title. When not provided, a title will be generated.
 This property will be used instead of the Name property.
         },
         {
+          IsOptional: true,
           IsTemplate: true,
           IsPredicate: false,
           IsContext: false,
@@ -50,6 +52,7 @@ This property will be used instead of the Name property.
           Description: The azure devops project id.
         },
         {
+          IsOptional: true,
           IsTemplate: true,
           IsPredicate: false,
           IsContext: false,
@@ -80,6 +83,7 @@ Title will be the last part of the branch name split on `/`, so `feature/123-tes
           }
         },
         {
+          IsOptional: true,
           IsTemplate: true,
           IsPredicate: false,
           IsContext: false,
@@ -100,6 +104,7 @@ Title will be the last part of the branch name split on `/`, so `feature/123-tes
           Description: Name of the branch the pull request should be merged into. For instance `develop`, or `main`.
         },
         {
+          IsOptional: true,
           IsTemplate: false,
           IsPredicate: false,
           IsContext: false,
@@ -119,6 +124,7 @@ Title will be the last part of the branch name split on `/`, so `feature/123-tes
           Description: List of reviewer ids. The id should be a valid Azure DevOps user id (i.e. GUID).
         },
         {
+          IsOptional: false,
           IsTemplate: false,
           IsPredicate: true,
           IsContext: false,
@@ -140,6 +146,7 @@ Title will be the last part of the branch name split on `/`, so `feature/123-tes
           Description: Boolean specifying if th PR should be marked as draft.
         },
         {
+          IsOptional: false,
           IsTemplate: false,
           IsPredicate: true,
           IsContext: false,
@@ -158,9 +165,10 @@ Title will be the last part of the branch name split on `/`, so `feature/123-tes
           IsAction: false,
           IsFunc: false,
           IsConst: false,
-          Description: Boolean specifying if workitems should be included in the PR. RepoM will try to resolve the workitems by looping through the commit messages.
+          Description: Boolean specifying if work items should be included in the PR. RepoM will try to resolve the work items by looping through the commit messages.
         },
         {
+          IsOptional: false,
           IsTemplate: false,
           IsPredicate: true,
           IsContext: false,
@@ -182,6 +190,7 @@ Title will be the last part of the branch name split on `/`, so `feature/123-tes
           Description: Boolean specifying if the Pull request should be opened in the browser after creation.
         },
         {
+          IsOptional: true,
           IsTemplate: false,
           IsPredicate: false,
           IsContext: true,
@@ -202,6 +211,7 @@ Title will be the last part of the branch name split on `/`, so `feature/123-tes
           InheritDocs: RepoM.ActionMenu.Interface.YamlModel.ActionMenus.IContext.Context
         },
         {
+          IsOptional: true,
           IsTemplate: false,
           IsPredicate: true,
           IsContext: false,
@@ -223,6 +233,7 @@ Title will be the last part of the branch name split on `/`, so `feature/123-tes
           InheritDocs: RepoM.ActionMenu.Interface.YamlModel.IMenuAction.Active
         },
         {
+          IsOptional: true,
           IsTemplate: false,
           IsPredicate: false,
           IsContext: false,
