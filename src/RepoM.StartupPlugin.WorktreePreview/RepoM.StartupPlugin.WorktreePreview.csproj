@@ -8,4 +8,8 @@
     <ProjectReference Include="..\RepoM.UI\RepoM.UI.csproj" />
     <Page Include="..\RepoM.UI\Themes\RepositoryStyles.xaml" Link="Themes\RepositoryStyles.xaml" />
   </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverageAttribute" />
+  </ItemGroup>    
 </Project>
