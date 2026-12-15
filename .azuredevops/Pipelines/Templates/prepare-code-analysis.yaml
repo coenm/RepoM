@@ -1,6 +1,6 @@
 steps:
 
-- task: SonarCloudPrepare@5
+- task: SonarCloudPrepare@5.0.0
   displayName: Prepare analysis on SonarCloud
   inputs:
     scannerMode: dotnet
