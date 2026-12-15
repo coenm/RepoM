@@ -14,7 +14,6 @@ using RepoM.Core.Plugin.Repository;
 using RepoM.Plugin.AzureDevOps.ActionMenu.Context;
 using RepoM.Plugin.AzureDevOps.Internal;
 using Xunit;
-using Xunit.Categories;
 
 public class AzureDevopsVariablesTests
 {
@@ -81,7 +80,7 @@ public class AzureDevopsVariablesTests
     }
     
     [Fact]
-    [Documentation]
+    [Trait("Category", "Documentation")]
     public async Task GetPullRequests_Documentation()
     {
         // arrange

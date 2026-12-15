@@ -24,7 +24,6 @@ using RepoM.ActionMenu.Core.TestLib;
 using RepoM.ActionMenu.Interface.UserInterface;
 using VerifyXunit;
 using Xunit;
-using Xunit.Categories;
 
 public class RepositoryActionsDocumentationTests : IntegrationActionTestBase
 {
@@ -61,7 +60,7 @@ public class RepositoryActionsDocumentationTests : IntegrationActionTestBase
     [InlineData(RepositoryActionJustTextV1.EXAMPLE_1)]
     [InlineData(RepositoryActionSeparatorV1.EXAMPLE_1)]
     [InlineData(RepositoryActionUrlV1.EXAMPLE_1)]
-    [Documentation]
+    [Trait("Category", "Documentation")]
     public async Task Documentation(string name)
     {
         // arrange

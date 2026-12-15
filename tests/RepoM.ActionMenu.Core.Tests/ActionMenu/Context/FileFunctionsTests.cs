@@ -14,7 +14,6 @@ using RepoM.ActionMenu.Interface.ActionMenuFactory;
 using RepoM.Core.Plugin.Repository;
 using Scriban.Parsing;
 using Xunit;
-using Xunit.Categories;
 using Sut = RepoM.ActionMenu.Core.ActionMenu.Context.FileFunctions;
 
 public class FileFunctionsTests
@@ -80,7 +79,7 @@ public class FileFunctionsTests
     }
 
     [Fact]
-    [Documentation]
+    [Trait("Category", "Documentation")]
     public async Task FindFiles_Documentation()
     {
         // arrange

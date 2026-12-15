@@ -30,7 +30,6 @@ using RepoM.Core.Repositories.Store;
 using RepoM.Core.Repositories.Watching;
 using SimpleInjector;
 using Xunit;
-using Xunit.Abstractions;
 
 public class RepositoryListViewModelTests
 {

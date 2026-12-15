@@ -27,7 +27,7 @@ public class CompiledProjectFixture : IAsyncLifetime
 
     public ProjectDescriptor Project => _project ?? throw new Exception("Project is still null");
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _project = await Program.CompileAndExtractProjectDescriptionAsync(
             _compile,
@@ -36,8 +36,8 @@ public class CompiledProjectFixture : IAsyncLifetime
             new Dictionary<string, string>());
     }
 
-    public Task DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 }

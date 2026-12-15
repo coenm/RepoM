@@ -23,7 +23,7 @@ public sealed class DemoWpfStaFixture : IAsyncLifetime
         new(TaskCreationOptions.RunContinuationsAsynchronously);
     private IDisposable? _desktop;
 
-    public Task InitializeAsync()
+    public ValueTask InitializeAsync()
     {
         var thread = new Thread(() =>
         {
@@ -50,7 +50,7 @@ public sealed class DemoWpfStaFixture : IAsyncLifetime
             throw;
         }
 
-        return _dispatcherReady.Task;
+        return new ValueTask(_dispatcherReady.Task);
     }
 
     public async Task RunAsync(Func<Task> action)
@@ -60,7 +60,7 @@ public sealed class DemoWpfStaFixture : IAsyncLifetime
         await dispatcher.InvokeAsync(action).Task.Unwrap();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_desktop == null)
         {

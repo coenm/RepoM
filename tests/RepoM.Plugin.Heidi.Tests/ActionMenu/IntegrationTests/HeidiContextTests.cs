@@ -14,9 +14,7 @@ using RepoM.Plugin.Heidi.Internal;
 using RepoM.Plugin.Heidi.Tests;
 using VerifyXunit;
 using Xunit;
-using Xunit.Categories;
 
-[UsesEasyTestFile]
 public class HeidiContextTests : IntegrationActionTestBase<HeidiPackage>
 {
     private readonly EasyTestFileSettings _testFileSettings;
@@ -42,7 +40,7 @@ public class HeidiContextTests : IntegrationActionTestBase<HeidiPackage>
     /// Validate file to contain valid action menu yaml.
     /// </summary>
     [Fact]
-    [Documentation]
+    [Trait("Category", "Documentation")]
     public async Task Context_GetDatabases_Documentation()
     {
         // arrange

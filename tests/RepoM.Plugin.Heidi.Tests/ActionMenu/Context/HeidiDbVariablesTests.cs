@@ -13,7 +13,6 @@ using RepoM.Plugin.Heidi.Interface;
 using RepoM.Plugin.Heidi.Internal;
 using VerifyXunit;
 using Xunit;
-using Xunit.Categories;
 
 public class HeidiDbVariablesTests
 {
@@ -73,7 +72,7 @@ public class HeidiDbVariablesTests
     }
     
     [Fact]
-    [Documentation]
+    [Trait("Category", "Documentation")]
     public async Task GetDatabases_Documentation()
     {
         // arrange

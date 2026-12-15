@@ -17,7 +17,6 @@ using SimpleInjector;
 using VerifyTests;
 using Xunit;
 
-[UsesEasyTestFile]
 public abstract class IntegrationActionTestBase
 {
     private protected readonly TestBootstrapper Bootstrapper;

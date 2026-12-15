@@ -5,7 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Threading;
-using Xunit.Sdk;
+using Xunit.v3;
 
 internal sealed class WpfDesktopAttribute : BeforeAfterTestAttribute
 {
@@ -13,9 +13,9 @@ internal sealed class WpfDesktopAttribute : BeforeAfterTestAttribute
     private static readonly string _lockPath = Path.Combine(Path.GetTempPath(), "RepoM.WpfDesktopTests.lock");
     private FileStream? _lease;
 
-    public override void Before(MethodInfo methodUnderTest) => _lease = Acquire();
+    public override void Before(MethodInfo methodUnderTest, IXunitTest test) => _lease = Acquire();
 
-    public override void After(MethodInfo methodUnderTest) => _lease?.Dispose();
+    public override void After(MethodInfo methodUnderTest, IXunitTest test) => _lease?.Dispose();
 
     internal static FileStream Acquire()
     {

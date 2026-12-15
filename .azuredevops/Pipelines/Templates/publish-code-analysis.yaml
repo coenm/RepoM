@@ -10,7 +10,7 @@ steps:
 
 - pwsh: |
     dotnet tool install --tool-path . dotnet-reportgenerator-globaltool
-    ./reportgenerator "-reports:$(Agent.TempDirectory)/**/coverage.cobertura.xml" "-targetdir:$(Agent.TempDirectory)" "-reporttypes:Cobertura"
+    ./reportgenerator "-reports:$(Agent.TempDirectory)/**/*cobertura*.xml" "-targetdir:$(Agent.TempDirectory)" "-reporttypes:Cobertura"
   displayName: Merge coverage reports
   name: MergeCoverageReports
 

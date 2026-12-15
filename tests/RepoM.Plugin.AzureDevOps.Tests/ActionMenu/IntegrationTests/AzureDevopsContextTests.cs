@@ -13,9 +13,7 @@ using RepoM.ActionMenu.Interface.UserInterface;
 using RepoM.Plugin.AzureDevOps.Internal;
 using VerifyXunit;
 using Xunit;
-using Xunit.Categories;
 
-[UsesEasyTestFile]
 public class AzureDevopsContextTests : IntegrationActionTestBase<AzureDevOpsPackage>
 {
     private readonly EasyTestFileSettings _testFileSettings;
@@ -71,7 +69,7 @@ public class AzureDevopsContextTests : IntegrationActionTestBase<AzureDevOpsPack
     /// Validate file to contain valid action menu yaml.
     /// </summary>
     [Fact]
-    [Documentation]
+    [Trait("Category", "Documentation")]
     public async Task Context_GetPullRequests_Documentation()
     {
         // arrange
