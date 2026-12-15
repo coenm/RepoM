@@ -110,6 +110,7 @@ stages:
             }
             exit $exitCode
           displayName: 🧪 Dotnet Test
+          
         - task: PublishTestResults@2
           displayName: Publish unit test results
           condition: succeededOrFailed()
