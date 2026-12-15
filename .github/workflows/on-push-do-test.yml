@@ -34,6 +34,4 @@ jobs:
     - name: Test
       shell: pwsh
       run: |
-        Get-ChildItem -Path tests -Filter *.Tests.csproj -Recurse | ForEach-Object {
-          dotnet test $_.FullName -c debug --no-build --verbosity normal
-        }
+        dotnet test --solution RepoM.slnx -c debug --no-build

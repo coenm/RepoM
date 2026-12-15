@@ -23,8 +23,8 @@ using RepoM.ActionMenu.Core.ActionMenu.Model.ActionMenus.Url;
 using RepoM.ActionMenu.Core.TestLib;
 using RepoM.ActionMenu.Interface.UserInterface;
 using VerifyXunit;
+using Xunit.OpenCategories.V3;
 using Xunit;
-using Xunit.Categories;
 
 public class RepositoryActionsDocumentationTests : IntegrationActionTestBase
 {

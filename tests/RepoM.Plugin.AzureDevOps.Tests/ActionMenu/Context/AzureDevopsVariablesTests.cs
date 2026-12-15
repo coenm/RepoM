@@ -13,8 +13,8 @@ using RepoM.ActionMenu.Interface.ActionMenuFactory;
 using RepoM.Core.Plugin.Repository;
 using RepoM.Plugin.AzureDevOps.ActionMenu.Context;
 using RepoM.Plugin.AzureDevOps.Internal;
+using Xunit.OpenCategories.V3;
 using Xunit;
-using Xunit.Categories;
 
 public class AzureDevopsVariablesTests
 {

@@ -4,11 +4,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="coverlet.collector" Version="10.1.1">
+    <PackageReference Include="coverlet.MTP" Version="10.1.1">
       <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="EasyTestFile.XUnit" Version="2.1.10" />
+    <ProjectReference Include="..\EasyTestFile.Xunit\EasyTestFile.Xunit.csproj" />
+    <PackageReference Include="EasyTestFile" Version="2.1.10" />
     <PackageReference Include="FakeItEasy" Version="9.0.1" />
     <PackageReference Include="FakeItEasy.Analyzer.CSharp" Version="6.1.1">
       <PrivateAssets>all</PrivateAssets>
@@ -19,22 +19,15 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Meziantou.Xunit.ParallelTestFramework" Version="2.3.0" />
+    <PackageReference Include="Meziantou.Xunit.v3.ParallelTestFramework" Version="1.0.6" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.5" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageReference Include="System.IO.Abstractions" Version="23.1.1" />
     <PackageReference Include="System.IO.Abstractions.TestingHelpers" Version="23.1.1" />
     <PackageReference Include="Verify.ClipboardAccept" Version="31.12.5" />
-    <PackageReference Include="Verify.Xunit" Version="31.12.5" />
+    <PackageReference Include="Verify.XunitV3" Version="31.12.5" />
     <PackageReference Include="Verify.Xaml" Version="4.2.0" />
-    <PackageReference Include="xunit" Version="2.9.3" />
-    <PackageReference Include="xunit.categories" Version="3.0.1" />
-    <PackageReference Include="Xunit.EnumMemberData" Version="1.0.2" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5">
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-      <PrivateAssets>all</PrivateAssets>
-    </PackageReference>
-    <PackageReference Include="Xunit.StaFact" Version="1.2.69" />
+    <PackageReference Include="xunit.v3.mtp-v2" Version="3.2.2" />
+    <PackageReference Include="Xunit.StaFact" Version="3.0.13" />
   </ItemGroup>
 
   <ItemGroup>

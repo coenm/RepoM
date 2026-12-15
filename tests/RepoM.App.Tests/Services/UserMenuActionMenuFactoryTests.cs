@@ -53,7 +53,7 @@ public class UserMenuActionMenuFactoryTests
         var sut = new UserMenuActionMenuFactory(_fileSystem, _appDataPathProvider, _factory);
 
         // act
-        List<UserInterfaceRepositoryActionBase> result = await sut.CreateMenuAsync(A.Dummy<IRepository>()).ToListAsync();
+        List<UserInterfaceRepositoryActionBase> result = await sut.CreateMenuAsync(A.Dummy<IRepository>()).ToListAsync(TestContext.Current.CancellationToken);
 
         // assert
         result.Should().HaveCount(3);
@@ -76,7 +76,7 @@ public class UserMenuActionMenuFactoryTests
         var sut = new UserMenuActionMenuFactory(_fileSystem, _appDataPathProvider, _factory);
 
         // act
-        List<UserInterfaceRepositoryActionBase> result = await sut.CreateMenuAsync(repository).ToListAsync();
+        List<UserInterfaceRepositoryActionBase> result = await sut.CreateMenuAsync(repository).ToListAsync(TestContext.Current.CancellationToken);
 
         // assert
         result.Should().BeEquivalentTo(actions);

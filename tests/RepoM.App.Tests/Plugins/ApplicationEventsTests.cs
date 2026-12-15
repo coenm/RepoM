@@ -30,8 +30,8 @@ public class ApplicationEventsTests
         });
         thread.Start();
         thread.Join();
-        int handlerThread = await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Exception exception = await logger.Failure.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        int handlerThread = await received.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Exception exception = await logger.Failure.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         handlerThread.Should().NotBe(publisherThread);
         exception.Should().BeOfType<InvalidOperationException>();
@@ -62,10 +62,10 @@ public class ApplicationEventsTests
         });
 
         events.Publish(new WindowShownEvent());
-        (await logger.Failure.Task.WaitAsync(TimeSpan.FromSeconds(5))).Should().BeOfType<InvalidOperationException>();
-        await otherReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        (await logger.Failure.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken)).Should().BeOfType<InvalidOperationException>();
+        await otherReceived.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         events.Publish(new WindowShownEvent());
-        await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await received.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         calls.Should().Be(2);
     }
 
@@ -84,11 +84,11 @@ public class ApplicationEventsTests
             }))
         {
             events.Publish(new WindowShownEvent());
-            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));    
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);    
         }
 
         release.SetResult();
-        await completed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await completed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         completed.Task.IsCompletedSuccessfully.Should().BeTrue();
     }
 
@@ -124,11 +124,11 @@ public class ApplicationEventsTests
         });
 
         events.Publish(new WindowShownEvent());
-        await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         events.Publish(new WindowShownEvent());
-        await skipped.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await skipped.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         releaseFirst.SetResult();
-        await firstCompleted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await firstCompleted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Volatile.Read(ref started).Should().Be(1);
     }
 
@@ -143,7 +143,7 @@ public class ApplicationEventsTests
         using IDisposable healthy = events.Observe<WindowShownEvent>().Subscribe(_ => received.TrySetResult());
 
         events.Publish(new WindowShownEvent());
-        await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await received.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Volatile.Read(ref calls).Should().Be(0);
     }
 

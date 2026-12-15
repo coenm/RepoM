@@ -11,10 +11,9 @@ using RepoM.ActionMenu.Core.TestLib;
 using RepoM.ActionMenu.Interface.UserInterface;
 using RepoM.Plugin.SonarCloud;
 using VerifyXunit;
+using Xunit.OpenCategories.V3;
 using Xunit;
-using Xunit.Categories;
 
-[UsesEasyTestFile]
 public class SonarCloudContextTests : IntegrationActionTestBase<SonarCloudPackage>
 {
     private readonly EasyTestFileSettings _testFileSettings;

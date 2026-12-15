@@ -15,7 +15,6 @@ using VerifyTests;
 using VerifyXunit;
 using Xunit;
 
-[UsesEasyTestFile]
 public class HeidiPortableConfigReaderTests
 {
     private readonly HeidiPortableConfigReader _sut;

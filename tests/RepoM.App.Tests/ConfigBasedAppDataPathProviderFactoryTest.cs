@@ -5,7 +5,7 @@ using System.IO;
 using System.IO.Abstractions;
 using FakeItEasy;
 using AwesomeAssertions;
-using Meziantou.Xunit;
+using Meziantou.Xunit.v3;
 using Microsoft.Extensions.FileProviders;
 using RepoM.Api.IO;
 using Xunit;

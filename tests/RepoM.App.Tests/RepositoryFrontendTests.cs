@@ -21,7 +21,7 @@ using System.Windows.Threading;
 using System.Windows.Input;
 using AwesomeAssertions;
 using FakeItEasy;
-using Meziantou.Xunit;
+using Meziantou.Xunit.v3;
 using Microsoft.Extensions.Logging.Abstractions;
 using RepoM.Api.Common;
 using RepoM.Api.Git;

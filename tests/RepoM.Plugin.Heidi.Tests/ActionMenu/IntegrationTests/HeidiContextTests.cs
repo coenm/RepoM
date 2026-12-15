@@ -13,10 +13,9 @@ using RepoM.Plugin.Heidi.Interface;
 using RepoM.Plugin.Heidi.Internal;
 using RepoM.Plugin.Heidi.Tests;
 using VerifyXunit;
+using Xunit.OpenCategories.V3;
 using Xunit;
-using Xunit.Categories;
 
-[UsesEasyTestFile]
 public class HeidiContextTests : IntegrationActionTestBase<HeidiPackage>
 {
     private readonly EasyTestFileSettings _testFileSettings;

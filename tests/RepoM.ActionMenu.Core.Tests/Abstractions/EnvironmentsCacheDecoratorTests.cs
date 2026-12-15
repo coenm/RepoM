@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using FakeItEasy;
 using AwesomeAssertions;
-using Microsoft.VisualStudio.TestPlatform.PlatformAbstractions.Interfaces;
 using RepoM.ActionMenu.Core.Abstractions;
 using Xunit;
 using IEnvironment = RepoM.ActionMenu.Core.Abstractions.IEnvironment;

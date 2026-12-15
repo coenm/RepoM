@@ -11,8 +11,8 @@ using RepoM.ActionMenu.Core.TestLib;
 using RepoM.ActionMenu.Interface.UserInterface;
 using RepoM.Core.Plugin.Repository;
 using VerifyXunit;
+using Xunit.OpenCategories.V3;
 using Xunit;
-using Xunit.Categories;
 
 public class FilesContextTests : IntegrationActionTestBase
 {

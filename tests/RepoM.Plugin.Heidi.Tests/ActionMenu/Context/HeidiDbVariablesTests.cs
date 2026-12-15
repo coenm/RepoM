@@ -12,8 +12,8 @@ using RepoM.Plugin.Heidi.ActionMenu.Context;
 using RepoM.Plugin.Heidi.Interface;
 using RepoM.Plugin.Heidi.Internal;
 using VerifyXunit;
+using Xunit.OpenCategories.V3;
 using Xunit;
-using Xunit.Categories;
 
 public class HeidiDbVariablesTests
 {

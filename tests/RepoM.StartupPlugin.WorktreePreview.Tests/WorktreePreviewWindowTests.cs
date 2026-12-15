@@ -14,7 +14,7 @@ using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Threading;
 using AwesomeAssertions;
-using Meziantou.Xunit;
+using Meziantou.Xunit.v3;
 using Microsoft.Win32;
 using RepoM.StartupPlugin.WorktreePreview;
 using RepoM.UI.Controls;
@@ -93,7 +93,7 @@ public class WorktreePreviewWindowTests
         WorktreePreviewTheme theme,
         [CallerFilePath] string sourceFile = "")
     {
-        // StaFact 1.x does not propagate Verify.Xunit's AsyncLocal test context from its Before hook.
+        // Keep the snapshot names independent of the STA runner's test context.
         using var verifier = new InnerVerifier(
             Path.GetDirectoryName(sourceFile)!,
             $"{nameof(WorktreePreviewWindowTests)}.{nameof(Preview_ShouldMatchThemeSnapshots)}.{theme}");

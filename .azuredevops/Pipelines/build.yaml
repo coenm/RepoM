@@ -113,18 +113,25 @@ stages:
             arguments: '--configuration $(BuildConfiguration)'
 
          # https://docs.microsoft.com/en-us/azure/devops/pipelines/ecosystems/dotnet-core?view=azure-devops&tabs=dotnetfive
-        - task: DotNetCoreCLI@2
+        - pwsh: |
+            $exitCode = 0
+            foreach ($project in Get-ChildItem tests -Filter *.Tests.csproj -Recurse) {
+              dotnet test --project $project.FullName --configuration $(BuildConfiguration) --no-build --report-trx --results-directory "$(Agent.TempDirectory)\Tests" --coverlet --coverlet-output-format cobertura --coverlet-output-format opencover --coverlet-exclude-by-attribute CompilerGeneratedAttribute --coverlet-exclude-by-file "**/*.xaml.cs"
+              if ($LASTEXITCODE -ne 0) {
+                $exitCode = $LASTEXITCODE
+              }
+            }
+            exit $exitCode
           displayName: 🧪 Dotnet Test
+        - task: PublishTestResults@2
+          displayName: Publish unit test results
+          condition: succeededOrFailed()
           inputs:
-            command: test
-            projects: 'tests/**/*.Tests.csproj'
-            arguments: >-
-              --no-build --configuration $(buildConfiguration)
-              --collect:"XPlat Code Coverage;Format=cobertura,opencover"
-              --logger trx
-              /p:ExcludeByAttribute=CompilerGenerated
-              /p:ExcludeByFile="**/*.xaml.cs"
-            publishTestResults: true
+            testResultsFormat: VSTest
+            searchFolder: '$(Agent.TempDirectory)\Tests'
+            testResultsFiles: '*.trx'
+            failTaskOnFailedTests: true
+            failTaskOnMissingResultsFile: true
 
         - bash: |
             echo "##vso[task.setvariable variable=testsfailed]True"
@@ -156,17 +163,7 @@ stages:
             ArtifactName: 'VerifyResults'
 
 
-        # - task: DotNetCoreCLI@2
-        #   displayName: 🧪 Dotnet Test SystemTest
-        #   inputs:
-        #     command: test
-        #     projects: 'tests/**/SystemTests.csproj'
-        #     arguments: >-
-        #       --no-build --configuration $(buildConfiguration) 
-        #       -- --output Detailed 
-        #       --report-trx 
-        #       --coverage --coverage-output coverage.cobertura.xml --coverage-output-format cobertura
-        #     publishTestResults: true
+        - template: Templates/system-tests.yaml
 
         - template: Templates/publish-code-analysis.yaml
 

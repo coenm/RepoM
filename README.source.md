@@ -102,7 +102,7 @@ On Windows, use the SDK specified in [global.json](global.json) to build and tes
 
 ```powershell
 dotnet build RepoM.slnx
-dotnet test RepoM.slnx --no-build
+dotnet test --solution RepoM.slnx --no-build
 ```
 
 ## Credits
