@@ -81,7 +81,7 @@ public class AzureDevopsVariablesTests
     }
     
     [Fact]
-    [Category("Documentation")]
+    [Documentation]
     public async Task GetPullRequests_Documentation()
     {
         // arrange

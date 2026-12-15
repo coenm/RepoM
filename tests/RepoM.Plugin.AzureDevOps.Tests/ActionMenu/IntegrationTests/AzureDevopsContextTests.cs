@@ -70,7 +70,7 @@ public class AzureDevopsContextTests : IntegrationActionTestBase<AzureDevOpsPack
     /// Validate file to contain valid action menu yaml.
     /// </summary>
     [Fact]
-    [Category("Documentation")]
+    [Documentation]
     public async Task Context_GetPullRequests_Documentation()
     {
         // arrange

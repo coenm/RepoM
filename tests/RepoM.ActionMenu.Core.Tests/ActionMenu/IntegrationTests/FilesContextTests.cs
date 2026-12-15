@@ -38,7 +38,7 @@ public class FilesContextTests : IntegrationActionTestBase
     [InlineData(nameof(FileFunctions.FindFiles))]
     [InlineData(nameof(FileFunctions.FileExists))]
     [InlineData(nameof(FileFunctions.DirectoryExists))]
-    [Category("Documentation")]
+    [Documentation]
     public async Task Context_Documentation(string name)
     {
         // arrange

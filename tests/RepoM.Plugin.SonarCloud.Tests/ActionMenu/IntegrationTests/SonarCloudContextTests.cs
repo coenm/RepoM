@@ -62,7 +62,7 @@ public class SonarCloudContextTests : IntegrationActionTestBase<SonarCloudPackag
     /// Validate file to contain valid action menu yaml.
     /// </summary>
     [Fact]
-    [Category("Documentation")]
+    [Documentation]
     public async Task Context_IsFavorite_Documentation()
     {
         // arrange

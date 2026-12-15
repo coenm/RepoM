@@ -73,7 +73,7 @@ public class HeidiDbVariablesTests
     }
     
     [Fact]
-    [Category("Documentation")]
+    [Documentation]
     public async Task GetDatabases_Documentation()
     {
         // arrange

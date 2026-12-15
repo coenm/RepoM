@@ -61,7 +61,7 @@ public class RepositoryActionsDocumentationTests : IntegrationActionTestBase
     [InlineData(RepositoryActionJustTextV1.EXAMPLE_1)]
     [InlineData(RepositoryActionSeparatorV1.EXAMPLE_1)]
     [InlineData(RepositoryActionUrlV1.EXAMPLE_1)]
-    [Category("Documentation")]
+    [Documentation]
     public async Task Documentation(string name)
     {
         // arrange

@@ -80,7 +80,7 @@ public class FileFunctionsTests
     }
 
     [Fact]
-    [Category("Documentation")]
+    [Documentation]
     public async Task FindFiles_Documentation()
     {
         // arrange

@@ -41,7 +41,7 @@ public class HeidiContextTests : IntegrationActionTestBase<HeidiPackage>
     /// Validate file to contain valid action menu yaml.
     /// </summary>
     [Fact]
-    [Category("Documentation")]
+    [Documentation]
     public async Task Context_GetDatabases_Documentation()
     {
         // arrange
