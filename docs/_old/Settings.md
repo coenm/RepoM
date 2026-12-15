@@ -4,12 +4,6 @@ When RepoM starts for the first time, a configuration file wil be created. Most 
 
 To do this, make sure RepoM is not running.
 
-Set `GitExecutablePath` in the RepoM configuration `appsettings.json` to use a
-specific Git executable, for example `"GitExecutablePath": "C:\\Tools\\Git\\bin\\git.exe"`.
-If it is null or empty, RepoM uses Git from PATH. A configured path must point
-to an existing file; otherwise startup fails. Relative paths are resolved
-against the working directory.
-
 ## Configuration<!-- include: DocsAppSettingsTests.AppSettingsJsonFileGeneration.verified.md -->
 
 This is the default configuration.
