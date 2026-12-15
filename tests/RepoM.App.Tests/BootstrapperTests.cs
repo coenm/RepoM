@@ -11,6 +11,7 @@ using FakeItEasy;
 using AwesomeAssertions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using RepoM.Api.Git;
 using RepoM.Core.Plugin;
 using RepoM.Core.Plugin.Common;
 using RepoM.Core.Repositories;
@@ -98,6 +99,24 @@ public class BootstrapperTests
 
         // assert
         act.Should().NotThrow();
+    }
+
+    [Fact]
+    public void GitCommanderResolution_ShouldRejectInvalidConfiguredPath()
+    {
+        var files = new MockFileSystem();
+        files.AddFile(@"C:\Settings\appsettings.json", new MockFileData("""{"GitExecutablePath":"C:\\missing\\git.exe"}"""));
+        var paths = A.Fake<IAppDataPathProvider>();
+        A.CallTo(() => paths.AppDataPath).Returns(@"C:\Settings");
+        var sut = new Sut();
+        sut.Container.Options.EnableAutoVerification = false;
+        sut.RegisterServices(files, paths);
+        sut.RegisterLogging(NullLoggerFactory.Instance);
+        sut.Container.RegisterInstance<IFileSystem>(files);
+
+        Action resolve = () => sut.Container.GetInstance<IGitCommander>();
+
+        resolve.Should().Throw<Exception>().WithMessage("*GitExecutablePath*");
     }
 
 

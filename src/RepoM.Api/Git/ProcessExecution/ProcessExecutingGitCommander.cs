@@ -4,17 +4,20 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Abstractions;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
+using RepoM.Api.Common;
 using RepoM.Core.Plugin.Repository;
 
 public partial class ProcessExecutingGitCommander : IGitCommander
 {
     private readonly ILogger _logger;
+    private readonly string _gitExecutable;
     private const string GIT_EXE = "git";
     private const int GIT_PROCESS_TIMEOUT_MS = 10_000;
 
@@ -26,9 +29,25 @@ public partial class ProcessExecutingGitCommander : IGitCommander
 
     private static readonly Regex _validCommandName = ValidCommandNameRegex();
 
-    public ProcessExecutingGitCommander(ILogger logger)
+    public ProcessExecutingGitCommander(ILogger logger, IAppSettingsService settings, IFileSystem fileSystem)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(fileSystem);
+
+        string? configuredPath = settings.GitExecutablePath;
+        if (string.IsNullOrEmpty(configuredPath))
+        {
+            _gitExecutable = GIT_EXE;
+        }
+        else if (!fileSystem.File.Exists(configuredPath))
+        {
+            throw new FileNotFoundException($"The configured GitExecutablePath does not point to an existing file: '{configuredPath}'.", configuredPath);
+        }
+        else
+        {
+            _gitExecutable = fileSystem.Path.GetFullPath(configuredPath);
+        }
     }
 
     /// <summary>
@@ -40,7 +59,7 @@ public partial class ProcessExecutingGitCommander : IGitCommander
         AssertValidCommand(command);
         var startInfo = new ProcessStartInfo
         {
-            FileName = GIT_EXE,
+            FileName = _gitExecutable,
             WorkingDirectory = workingDirectory,
             UseShellExecute = false,
             CreateNoWindow = true,
@@ -67,7 +86,7 @@ public partial class ProcessExecutingGitCommander : IGitCommander
         }
         catch (Win32Exception exception)
         {
-            throw new GitCommandException("Could not start Git. Ensure git is installed and available on PATH.", exception);
+            throw new GitCommandException($"Could not start Git using '{_gitExecutable}'. Check the configured path or ensure Git is available on PATH.", exception);
         }
         // Drain both streams concurrently; line-based reading would corrupt porcelain -z.
         var stdout = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
@@ -173,11 +192,11 @@ public partial class ProcessExecutingGitCommander : IGitCommander
         startInfo.StandardErrorEncoding = _encoding;
     }
 
-    private static string Start(IRepository repository, string[] command, Action<ProcessStartInfo> initialize)
+    private string Start(IRepository repository, string[] command, Action<ProcessStartInfo> initialize)
     {
         var psi = new ProcessStartInfo
             {
-                FileName = GIT_EXE,
+                FileName = _gitExecutable,
                 WorkingDirectory = repository.Path,
             };
 

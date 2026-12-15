@@ -33,6 +33,8 @@ public interface IAppSettingsService
 
     List<string> ReposRootDirectories { get; set; }
 
+    string GitExecutablePath { get; }
+
     int MenuPrefetchHoverDelayMilliseconds { get; }
 
     int ContextMenuLoadingIndicatorDelayMilliseconds { get; }

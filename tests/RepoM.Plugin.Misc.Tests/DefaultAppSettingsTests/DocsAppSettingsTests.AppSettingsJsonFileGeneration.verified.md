@@ -13,6 +13,7 @@ This is the default configuration.
   "PruneOnFetch": false,
   "PreferredMenuSizes": {},
   "ReposRootDirectories": [],
+  "GitExecutablePath": "",
   "MenuPrefetchHoverDelayMilliseconds": 0,
   "ContextMenuLoadingIndicatorDelayMilliseconds": 500,
   "Plugins": []

@@ -4,6 +4,12 @@ When RepoM starts for the first time, a configuration file wil be created. Most 
 
 To do this, make sure RepoM is not running.
 
+Set `GitExecutablePath` in the RepoM configuration `appsettings.json` to use a
+specific Git executable, for example `"GitExecutablePath": "C:\\Tools\\Git\\bin\\git.exe"`.
+If it is null or empty, RepoM uses Git from PATH. A configured path must point
+to an existing file; otherwise startup fails. Relative paths are resolved
+against the working directory.
+
 ## Configuration<!-- include: DocsAppSettingsTests.AppSettingsJsonFileGeneration.verified.md -->
 
 This is the default configuration.
@@ -19,6 +25,7 @@ This is the default configuration.
   "PruneOnFetch": false,
   "PreferredMenuSizes": {},
   "ReposRootDirectories": [],
+  "GitExecutablePath": "",
   "MenuPrefetchHoverDelayMilliseconds": 0,
   "ContextMenuLoadingIndicatorDelayMilliseconds": 500,
   "Plugins": []
@@ -37,6 +44,7 @@ Properties:<!-- include: DocsAppSettingsTests.AppSettingsDocumentationGeneration
 - `PruneOnFetch`: This option determines if RepoM should prune branches when fetching from git. (optional, UI configured)
 - `PreferredMenuSizes`: Preferred menu sizes of the RepoM. Will be set when window is resized. (optional, UI configured)
 - `ReposRootDirectories`: List of root directories where RepoM will search for git repositories. If null or empty, all fixed drives will be searched from the root. (optional, Manual configured)
+- `GitExecutablePath`: Path to the Git executable. If null or empty, Git is resolved from PATH. A configured path must be an existing file. (optional, Manual configured)
 - `MenuPrefetchHoverDelayMilliseconds`: Delay in milliseconds the mouse must hover over a repository before its context menu is prefetched
 in the background. Set to 0 to start immediately or a negative value to disable hover prefetching. (optional, Manual configured)
 - `ContextMenuLoadingIndicatorDelayMilliseconds`: Delay in milliseconds before showing the loading indicator while the root context menu is prepared.

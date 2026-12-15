@@ -156,6 +156,8 @@ public class MainWindowViewModelTests
 
         public List<string> ReposRootDirectories { get; set; } = [];
 
+        public string GitExecutablePath => string.Empty;
+
         public int MenuPrefetchHoverDelayMilliseconds => 2000;
 
         public int ContextMenuLoadingIndicatorDelayMilliseconds => 200;
