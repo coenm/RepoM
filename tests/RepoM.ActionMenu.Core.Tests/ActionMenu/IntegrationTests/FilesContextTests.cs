@@ -11,6 +11,7 @@ using RepoM.ActionMenu.Core.TestLib;
 using RepoM.ActionMenu.Interface.UserInterface;
 using RepoM.Core.Plugin.Repository;
 using VerifyXunit;
+using Xunit.OpenCategories.V3;
 using Xunit;
 
 public class FilesContextTests : IntegrationActionTestBase
@@ -37,7 +38,7 @@ public class FilesContextTests : IntegrationActionTestBase
     [InlineData(nameof(FileFunctions.FindFiles))]
     [InlineData(nameof(FileFunctions.FileExists))]
     [InlineData(nameof(FileFunctions.DirectoryExists))]
-    [Trait("Category", "Documentation")]
+    [Category("Documentation")]
     public async Task Context_Documentation(string name)
     {
         // arrange

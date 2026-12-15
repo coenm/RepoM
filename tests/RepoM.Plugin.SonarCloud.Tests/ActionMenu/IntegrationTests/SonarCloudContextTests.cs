@@ -11,6 +11,7 @@ using RepoM.ActionMenu.Core.TestLib;
 using RepoM.ActionMenu.Interface.UserInterface;
 using RepoM.Plugin.SonarCloud;
 using VerifyXunit;
+using Xunit.OpenCategories.V3;
 using Xunit;
 
 public class SonarCloudContextTests : IntegrationActionTestBase<SonarCloudPackage>
@@ -61,7 +62,7 @@ public class SonarCloudContextTests : IntegrationActionTestBase<SonarCloudPackag
     /// Validate file to contain valid action menu yaml.
     /// </summary>
     [Fact]
-    [Trait("Category", "Documentation")]
+    [Category("Documentation")]
     public async Task Context_IsFavorite_Documentation()
     {
         // arrange

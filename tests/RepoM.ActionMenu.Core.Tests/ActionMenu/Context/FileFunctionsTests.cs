@@ -13,6 +13,7 @@ using RepoM.ActionMenu.Core.TestLib;
 using RepoM.ActionMenu.Interface.ActionMenuFactory;
 using RepoM.Core.Plugin.Repository;
 using Scriban.Parsing;
+using Xunit.OpenCategories.V3;
 using Xunit;
 using Sut = RepoM.ActionMenu.Core.ActionMenu.Context.FileFunctions;
 
@@ -79,7 +80,7 @@ public class FileFunctionsTests
     }
 
     [Fact]
-    [Trait("Category", "Documentation")]
+    [Category("Documentation")]
     public async Task FindFiles_Documentation()
     {
         // arrange

@@ -23,6 +23,7 @@ using RepoM.ActionMenu.Core.ActionMenu.Model.ActionMenus.Url;
 using RepoM.ActionMenu.Core.TestLib;
 using RepoM.ActionMenu.Interface.UserInterface;
 using VerifyXunit;
+using Xunit.OpenCategories.V3;
 using Xunit;
 
 public class RepositoryActionsDocumentationTests : IntegrationActionTestBase
@@ -60,7 +61,7 @@ public class RepositoryActionsDocumentationTests : IntegrationActionTestBase
     [InlineData(RepositoryActionJustTextV1.EXAMPLE_1)]
     [InlineData(RepositoryActionSeparatorV1.EXAMPLE_1)]
     [InlineData(RepositoryActionUrlV1.EXAMPLE_1)]
-    [Trait("Category", "Documentation")]
+    [Category("Documentation")]
     public async Task Documentation(string name)
     {
         // arrange

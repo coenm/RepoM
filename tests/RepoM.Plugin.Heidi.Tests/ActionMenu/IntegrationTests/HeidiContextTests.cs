@@ -13,6 +13,7 @@ using RepoM.Plugin.Heidi.Interface;
 using RepoM.Plugin.Heidi.Internal;
 using RepoM.Plugin.Heidi.Tests;
 using VerifyXunit;
+using Xunit.OpenCategories.V3;
 using Xunit;
 
 public class HeidiContextTests : IntegrationActionTestBase<HeidiPackage>
@@ -40,7 +41,7 @@ public class HeidiContextTests : IntegrationActionTestBase<HeidiPackage>
     /// Validate file to contain valid action menu yaml.
     /// </summary>
     [Fact]
-    [Trait("Category", "Documentation")]
+    [Category("Documentation")]
     public async Task Context_GetDatabases_Documentation()
     {
         // arrange
