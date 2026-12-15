@@ -67,13 +67,13 @@ public class RepositoryListViewModelTests
         try
         {
             sut.StartContextMenuPrefetch(repository);
-            await rootBuilt.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            var entries = await sut.CreateContextMenuEntriesAsync(default).WaitAsync(TimeSpan.FromSeconds(2));
+            await rootBuilt.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            var entries = await sut.CreateContextMenuEntriesAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
             _output.WriteLine("Hover-to-root ready: {0:F1} ms, with deferred work still blocked.", timer.Elapsed.TotalMilliseconds);
             childStarted.Task.IsCompleted.Should().BeFalse();
             var item = entries.Should().ContainSingle().Subject.Should().BeOfType<RepositoryMenuItemViewModel>().Subject;
             Task<IReadOnlyList<IRepositoryMenuEntryViewModel>> children = item.LoadChildrenAsync();
-            await childStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await childStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             children.IsCompleted.Should().BeFalse();
             usedContext.Should().BeSameAs(captured);
             releaseChild.SetResult([]);
@@ -122,7 +122,7 @@ public class RepositoryListViewModelTests
         try
         {
             await Task.Run(() => Parallel.For(0, tasks.Length, i => tasks[i] = item.LoadChildrenAsync()));
-            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             calls.Should().Be(1);
             tasks.Should().OnlyContain(task => ReferenceEquals(task, tasks[0]));
             if (fail)
@@ -235,7 +235,7 @@ public class RepositoryListViewModelTests
         var sut = CreateSut();
 
         // act
-        var result = await sut.CreateContextMenuEntriesAsync(default);
+        var result = await sut.CreateContextMenuEntriesAsync(TestContext.Current.CancellationToken);
 
         // assert
         result.Should().BeEmpty();
@@ -280,7 +280,7 @@ public class RepositoryListViewModelTests
         sut.SelectedRepository = repository;
 
         // act
-        var result = await sut.CreateContextMenuEntriesAsync(default);
+        var result = await sut.CreateContextMenuEntriesAsync(TestContext.Current.CancellationToken);
 
         // assert
         result.Should().HaveCount(3);
@@ -316,7 +316,7 @@ public class RepositoryListViewModelTests
         sut.SelectedRepository = repository;
 
         // act
-        _ = await sut.CreateContextMenuEntriesAsync(default);
+        _ = await sut.CreateContextMenuEntriesAsync(TestContext.Current.CancellationToken);
 
         // assert
         A.CallTo(() => monitoringService.EnableMonitoring(repository.Repository.SafePath)).MustHaveHappenedOnceExactly();
@@ -420,7 +420,7 @@ public class RepositoryListViewModelTests
         sut.SelectedRepository = repository;
 
         // act
-        var result = await sut.CreateContextMenuEntriesAsync(default);
+        var result = await sut.CreateContextMenuEntriesAsync(TestContext.Current.CancellationToken);
 
         // assert
         result.Should().HaveCount(2);
@@ -445,7 +445,7 @@ public class RepositoryListViewModelTests
         sut.SelectedRepository = repository;
 
         // act
-        var result = await sut.CreateContextMenuEntriesAsync(default);
+        var result = await sut.CreateContextMenuEntriesAsync(TestContext.Current.CancellationToken);
 
         // assert
         result.Should().ContainSingle();

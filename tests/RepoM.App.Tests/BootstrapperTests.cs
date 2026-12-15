@@ -61,7 +61,7 @@ public class BootstrapperTests
         {
             var decorator = monitor.Should().BeOfType<TestMonitorDecorator>().Subject;
             await module.StartAsync();
-            await monitor.RefreshAllAsync();
+            await monitor.RefreshAllAsync(TestContext.Current.CancellationToken);
             await module.StopAsync();
             ((IDisposable)module).Dispose();
 

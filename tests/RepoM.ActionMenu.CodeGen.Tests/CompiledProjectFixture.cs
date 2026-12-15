@@ -11,7 +11,7 @@ using RepoM.ActionMenu.Core.TestLib.Utils;
 using Xunit;
 
 [UsedImplicitly]
-public class CompiledProjectFixture : IAsyncLifetime
+public sealed class CompiledProjectFixture : IAsyncLifetime
 {
     private ProjectDescriptor? _project;
     private readonly string _pathToSolution;

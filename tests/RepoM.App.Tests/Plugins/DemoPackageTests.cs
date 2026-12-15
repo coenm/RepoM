@@ -50,14 +50,14 @@ public class DemoPackageTests
         foreach (var filename in filenames)
         {
             contents[filename].Should().NotBeNullOrWhiteSpace();
-            await files.File.WriteAllTextAsync(files.Path.Combine(paths.AppDataPath, filename), "modified");
+            await files.File.WriteAllTextAsync(files.Path.Combine(paths.AppDataPath, filename), "modified", TestContext.Current.CancellationToken);
         }
 
         await DemoProfile.PrepareAsync(files, paths);
 
         foreach (var filename in filenames)
         {
-            (await files.File.ReadAllTextAsync(files.Path.Combine(paths.AppDataPath, filename))).Should().Be(contents[filename]);
+            (await files.File.ReadAllTextAsync(files.Path.Combine(paths.AppDataPath, filename), TestContext.Current.CancellationToken)).Should().Be(contents[filename]);
         }
     }
 
@@ -105,8 +105,8 @@ public class DemoPackageTests
         var primary = initial.Single(repository => repository.Name == "RepoM");
 
         monitor.RemoveStaleRepositories();
-        await monitor.RefreshAllAsync();
-        (await monitor.RefreshRepositoryAsync(primary.Path)).Should().BeSameAs(primary);
+        await monitor.RefreshAllAsync(TestContext.Current.CancellationToken);
+        (await monitor.RefreshRepositoryAsync(primary.Path, TestContext.Current.CancellationToken)).Should().BeSameAs(primary);
         store.Count.Should().Be(5);
         monitor.DeactivateMonitoring(primary.SafePath);
         container.GetInstance<IRepositoryMonitoringService>().IsMonitored(primary.SafePath).Should().BeFalse();
@@ -115,7 +115,7 @@ public class DemoPackageTests
 
         store.Clear();
         monitor.CancelAllScans();
-        await monitor.ScanAsync();
+        await monitor.ScanAsync(TestContext.Current.CancellationToken);
         store.Items.OrderBy(repository => repository.Name).Should().BeEquivalentTo(initial);
         await module.StopAsync();
         monitor.Dispose();
