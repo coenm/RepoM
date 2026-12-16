@@ -203,6 +203,8 @@ public class WorktreePreviewWindowTests
             if (openMenu != null)
             {
                 openMenu.IsOpen = false;
+                // Finish closing WPF popups before the test dispatcher exits.
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             }
 
             window.Close();

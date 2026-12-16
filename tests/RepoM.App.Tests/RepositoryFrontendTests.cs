@@ -38,12 +38,12 @@ using RepoM.UI.ViewModels;
 using RepoM.Core.Plugin.Common;
 using RepoM.Core.Plugin.RepositoryFiltering;
 using RepoM.Core.Plugin.RepositoryFiltering.Clause;
+using RepoM.Core.Repositories;
 using RepoM.Core.Repositories.Favorite;
 using RepoM.Core.Repositories.Model;
 using RepoM.Core.Repositories.Monitoring;
 using RepoM.Core.Repositories.Store;
 using RepoM.App.Tests.TestFramework;
-using RepoM.Tests.TestFramework;
 using Xunit;
 
 [DisableParallelization]
@@ -58,6 +58,36 @@ public class RepositoryFrontendTests
     }
 
     private Task RunOnWpfDispatcherAsync(Func<Task> action) => _wpf.RunAsync(action);
+
+    [WpfFact]
+    public Task ContextMenu_ShouldHandleControlWithoutWindowAndMergeWindowResourcesWhenAttached()
+    {
+        return RunOnWpfDispatcherAsync(async () =>
+        {
+            var repositories = new RepositoryList();
+            repositories.Initialize(new RepositoryListViewModel(
+                A.Fake<IRepositoryMonitorService>(),
+                new ActionExecutor(new SimpleInjector.Container(), NullLogger.Instance),
+                A.Fake<IUserMenuActionMenuFactory>(),
+                NullLogger.Instance,
+                A.Fake<ICommand>()));
+            var menu = new ContextMenu();
+            menu.Items.Add("stale");
+
+            var detachedResult = await repositories.OpenContextMenuAsync(menu, repositories, PlacementMode.MousePoint);
+
+            detachedResult.Should().BeFalse();
+            menu.Items.Count.Should().Be(0);
+            menu.Resources.MergedDictionaries.Should().BeEmpty();
+
+            var window = new Window { Content = repositories };
+            var attachedResult = await repositories.OpenContextMenuAsync(menu, repositories, PlacementMode.MousePoint);
+            await repositories.OpenContextMenuAsync(menu, repositories, PlacementMode.MousePoint);
+
+            attachedResult.Should().BeFalse();
+            menu.Resources.MergedDictionaries.Should().ContainSingle().Which.Should().BeSameAs(window.Resources);
+        });
+    }
 
     [WpfFact]
     public void ApplicationResources_ShouldLoadFromUiAssembly()
