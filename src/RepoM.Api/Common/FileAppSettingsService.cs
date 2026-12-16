@@ -225,6 +225,8 @@ public class FileAppSettingsService : IAppSettingsService
         }
     }
 
+    public string GitExecutablePath => Settings.GitExecutablePath;
+
     public int MenuPrefetchHoverDelayMilliseconds => Settings.MenuPrefetchHoverDelayMilliseconds;
 
     public int ContextMenuLoadingIndicatorDelayMilliseconds => Settings.ContextMenuLoadingIndicatorDelayMilliseconds;

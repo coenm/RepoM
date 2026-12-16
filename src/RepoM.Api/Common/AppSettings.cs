@@ -67,6 +67,13 @@ public sealed class AppSettings
     public List<string> ReposRootDirectories { get; set; } = new();
 
     /// <summary>
+    /// Path to the Git executable. If null or empty, Git is resolved from PATH. A configured path must be an existing file.
+    /// </summary>
+    [ManualConfigured]
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public string GitExecutablePath { get; set; } = string.Empty;
+
+    /// <summary>
     /// Delay in milliseconds the mouse must hover over a repository before its context menu is prefetched
     /// in the background. Set to 0 to start immediately or a negative value to disable hover prefetching.
     /// </summary>

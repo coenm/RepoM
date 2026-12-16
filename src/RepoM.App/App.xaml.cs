@@ -20,6 +20,7 @@ using RepoM.UI.Services;
 using RepoM.UI.Services.HotKey;
 using RepoM.Api;
 using RepoM.Api.IO;
+using RepoM.Api.Git;
 using RepoM.Core.Plugin.Common;
 using RepoM.Core.Plugin;
 using RepoM.App.Startup;
@@ -124,6 +125,8 @@ public partial class App : Application
             var ensureStartup = new EnsureStartup(fileSystem, appDataProvider);
             await ensureStartup.EnsureFilesAsync().ConfigureAwait(false);
         }).ConfigureAwait(true);
+
+        _bootstrapper.Container.GetInstance<IGitCommander>();
 
 #if DEBUG
         _bootstrapper.Container.Verify(SimpleInjector.VerificationOption.VerifyAndDiagnose);

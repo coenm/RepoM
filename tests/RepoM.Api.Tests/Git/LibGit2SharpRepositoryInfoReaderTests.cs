@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using AwesomeAssertions;
 using FakeItEasy;
 using Microsoft.Extensions.Logging;
+using RepoM.Api.Common;
 using RepoM.Api.Git;
 using RepoM.Api.Git.ProcessExecution;
 using RepoM.Api.IO.ModuleBasedRepositoryActionProvider;
@@ -35,7 +36,7 @@ public sealed class LibGit2SharpRepositoryInfoReaderTests : IDisposable
     public LibGit2SharpRepositoryInfoReaderTests()
     {
         LibGit2Sharp.Repository.Init(_directory.FullName);
-        _sut = new LibGit2SharpRepositoryInfoReader(_tags, new ProcessExecutingGitCommander(_logger), _logger);
+        _sut = new LibGit2SharpRepositoryInfoReader(_tags, CreateCommander(), _logger);
         A.CallTo(() => _logger.IsEnabled(LogLevel.Information)).Returns(true);
         A.CallTo(() => _tags.GetTagsAsync(A<IRepository>._)).Returns(Task.FromResult<IEnumerable<string>>(["test-tag"]));
     }
@@ -309,7 +310,7 @@ public sealed class LibGit2SharpRepositoryInfoReaderTests : IDisposable
     [Fact]
     public async Task CliCommand_ShouldReportNonzeroExitCode()
     {
-        var commander = new ProcessExecutingGitCommander(_logger);
+        var commander = CreateCommander();
 
         var exception = await Assert.ThrowsAsync<GitCommandException>(() =>
             commander.CommandAsync(_directory.FullName, CancellationToken.None, "rev-parse", "--verify", "missing-branch"));
@@ -325,7 +326,7 @@ public sealed class LibGit2SharpRepositoryInfoReaderTests : IDisposable
             repo.Config.Set("alias.repom-test-wait", "!sleep 30");
         }
 
-        var commander = new ProcessExecutingGitCommander(_logger);
+        var commander = CreateCommander();
         using var cts = new CancellationTokenSource();
         var command = commander.CommandAsync(_directory.FullName, cts.Token, "repom-test-wait");
         cts.Cancel();
@@ -407,6 +408,9 @@ public sealed class LibGit2SharpRepositoryInfoReaderTests : IDisposable
         result.AheadBy.Should().BeNull();
         result.BehindBy.Should().BeNull();
     }
+
+    private ProcessExecutingGitCommander CreateCommander() =>
+        new(_logger, A.Fake<IAppSettingsService>(), new FileSystem());
 
     private string[] LogMessages()
     {

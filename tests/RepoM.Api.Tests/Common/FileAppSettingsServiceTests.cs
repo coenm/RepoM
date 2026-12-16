@@ -23,6 +23,29 @@ public class FileAppSettingsServiceTests
         settings.ContextMenuLoadingIndicatorDelayMilliseconds.Should().Be(500);
         settings.SortKey.Should().Be("existing");
         settings.PruneOnFetch.Should().BeTrue();
+        settings.GitExecutablePath.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void NullGitExecutablePath_ShouldUseEmptyDefault()
+    {
+        var files = new MockFileSystem();
+        files.AddFile(@"C:\Settings\appsettings.json", new MockFileData("""{"GitExecutablePath":null}"""));
+
+        Create(files).GitExecutablePath.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void GitExecutablePath_ShouldBeReadAndPreservedWhenSavingOtherSettings()
+    {
+        var files = new MockFileSystem();
+        files.AddFile(@"C:\Settings\appsettings.json", new MockFileData("""{"GitExecutablePath":"C:\\Tools\\git.exe"}"""));
+        FileAppSettingsService settings = Create(files);
+
+        settings.GitExecutablePath.Should().Be(@"C:\Tools\git.exe");
+        settings.PruneOnFetch = true;
+
+        Create(files).GitExecutablePath.Should().Be(@"C:\Tools\git.exe");
     }
 
     [Theory]
