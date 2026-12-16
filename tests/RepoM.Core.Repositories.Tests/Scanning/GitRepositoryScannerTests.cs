@@ -262,7 +262,7 @@ public class GitRepositoryScannerTests : IDisposable
         IList<string> foundPaths = await _sut.Scan([@"c:\repos",], TestContext.Current.CancellationToken).ToList();
 
         // Allow time for the async pipeline to emit final IsScanning=false
-        await Task.Delay(200);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
 
         // Assert
         foundPaths.Should().ContainSingle();

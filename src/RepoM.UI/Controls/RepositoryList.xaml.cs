@@ -92,7 +92,7 @@ public partial class RepositoryList : UserControl
         _ = OpenContextMenuAsync(ctxMenu, target, PlacementMode.MousePoint);
     }
 
-    private async Task<bool> OpenContextMenuAsync(WpfContextMenu ctxMenu, UIElement placementTarget, PlacementMode placement)
+    internal async Task<bool> OpenContextMenuAsync(WpfContextMenu ctxMenu, UIElement placementTarget, PlacementMode placement)
     {
         var window = Window.GetWindow(this);
         if (window is not null)
