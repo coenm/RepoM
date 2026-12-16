@@ -94,12 +94,15 @@ public partial class RepositoryList : UserControl
 
     private async Task<bool> OpenContextMenuAsync(WpfContextMenu ctxMenu, UIElement placementTarget, PlacementMode placement)
     {
-        Window window = Window.GetWindow(this);
-        if (!ctxMenu.Resources.MergedDictionaries.Contains(window.Resources))
+        var window = Window.GetWindow(this);
+        if (window is not null)
         {
-            ctxMenu.Resources.MergedDictionaries.Add(window.Resources);
+            if (!ctxMenu.Resources.MergedDictionaries.Contains(window.Resources))
+            {
+                ctxMenu.Resources.MergedDictionaries.Add(window.Resources);
+            }   
         }
-
+        
         _contextMenuCts?.Cancel();
         ctxMenu.IsOpen = false;
         var cts = new CancellationTokenSource();

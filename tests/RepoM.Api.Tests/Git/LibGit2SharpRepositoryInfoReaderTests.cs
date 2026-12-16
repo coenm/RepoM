@@ -44,9 +44,9 @@ public sealed class LibGit2SharpRepositoryInfoReaderTests : IDisposable
     [Fact]
     public async Task ReadAsync_ShouldMeasureStagesWithoutChangingRepositoryData()
     {
-        await File.WriteAllTextAsync(Path.Combine(_directory.FullName, "untracked.txt"), "test");
+        await File.WriteAllTextAsync(Path.Combine(_directory.FullName, "untracked.txt"), "test", TestContext.Current.CancellationToken);
 
-        var result = await _sut.ReadAsync(_directory.FullName);
+        var result = await _sut.ReadAsync(_directory.FullName, TestContext.Current.CancellationToken);
 
         result.Should().NotBeNull();
         result.LocalUntracked.Should().Be(1);
@@ -119,7 +119,7 @@ public sealed class LibGit2SharpRepositoryInfoReaderTests : IDisposable
     {
         A.CallTo(() => _tags.GetTagsAsync(A<IRepository>._)).ThrowsAsync(new InvalidOperationException("tag failure"));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.ReadAsync(_directory.FullName));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.ReadAsync(_directory.FullName, TestContext.Current.CancellationToken));
 
         LogMessages().Should().Contain(message => message.Contains("stage=repom-tags;", StringComparison.Ordinal)
             && message.Contains("outcome=failed", StringComparison.Ordinal));
@@ -133,26 +133,26 @@ public sealed class LibGit2SharpRepositoryInfoReaderTests : IDisposable
         repo.Config.Set("status.renames", true);
         foreach (var name in new[] { "modified.txt", "staged.txt", "missing.txt", "removed.txt", "renamed.txt" })
         {
-            await File.WriteAllTextAsync(Path.Combine(_directory.FullName, name), "original\n");
+            await File.WriteAllTextAsync(Path.Combine(_directory.FullName, name), "original\n", TestContext.Current.CancellationToken);
         }
 
-        await File.WriteAllTextAsync(Path.Combine(_directory.FullName, ".gitignore"), "ignored/\n");
+        await File.WriteAllTextAsync(Path.Combine(_directory.FullName, ".gitignore"), "ignored/\n", TestContext.Current.CancellationToken);
         LibGit2Sharp.Commands.Stage(repo, "*");
         var signature = new LibGit2Sharp.Signature("RepoM test", "test@example.invalid", DateTimeOffset.UtcNow);
         repo.Commit("Initial test files", signature, signature, new LibGit2Sharp.CommitOptions());
-        await File.WriteAllTextAsync(Path.Combine(_directory.FullName, "modified.txt"), "changed\n");
-        await File.WriteAllTextAsync(Path.Combine(_directory.FullName, "staged.txt"), "staged change\n");
+        await File.WriteAllTextAsync(Path.Combine(_directory.FullName, "modified.txt"), "changed\n", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(_directory.FullName, "staged.txt"), "staged change\n", TestContext.Current.CancellationToken);
         LibGit2Sharp.Commands.Stage(repo, "staged.txt");
-        await File.WriteAllTextAsync(Path.Combine(_directory.FullName, "staged.txt"), "changed after staging\n");
+        await File.WriteAllTextAsync(Path.Combine(_directory.FullName, "staged.txt"), "changed after staging\n", TestContext.Current.CancellationToken);
         File.Delete(Path.Combine(_directory.FullName, "missing.txt"));
         LibGit2Sharp.Commands.Remove(repo, "removed.txt");
         File.Move(Path.Combine(_directory.FullName, "renamed.txt"), Path.Combine(_directory.FullName, "new name.txt"));
-        LibGit2Sharp.Commands.Stage(repo, new[] { "renamed.txt", "new name.txt" });
+        LibGit2Sharp.Commands.Stage(repo, ["renamed.txt", "new name.txt"]);
         var nested = Directory.CreateDirectory(Path.Combine(_directory.FullName, "untracked folder"));
-        await File.WriteAllTextAsync(Path.Combine(nested.FullName, "one.txt"), "one");
-        await File.WriteAllTextAsync(Path.Combine(nested.FullName, "two.txt"), "two");
+        await File.WriteAllTextAsync(Path.Combine(nested.FullName, "one.txt"), "one", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(nested.FullName, "two.txt"), "two", TestContext.Current.CancellationToken);
         var ignored = Directory.CreateDirectory(Path.Combine(_directory.FullName, "ignored"));
-        await File.WriteAllTextAsync(Path.Combine(ignored.FullName, "ignored.txt"), "ignored");
+        await File.WriteAllTextAsync(Path.Combine(ignored.FullName, "ignored.txt"), "ignored", TestContext.Current.CancellationToken);
         var expected = repo.RetrieveStatus(new LibGit2Sharp.StatusOptions
         {
             IncludeIgnored = false,
@@ -160,7 +160,7 @@ public sealed class LibGit2SharpRepositoryInfoReaderTests : IDisposable
             DetectRenamesInWorkDir = false,
         });
 
-        var result = await _sut.ReadAsync(_directory.FullName);
+        var result = await _sut.ReadAsync(_directory.FullName, TestContext.Current.CancellationToken);
 
         result.Should().NotBeNull();
         result.LocalUntracked.Should().Be(expected.Untracked.Count());
@@ -188,7 +188,7 @@ public sealed class LibGit2SharpRepositoryInfoReaderTests : IDisposable
                 + "1 .T N... 100644 100644 120000 a b type-change.txt\0");
         var sut = new LibGit2SharpRepositoryInfoReader(_tags, commander, _logger);
 
-        var result = await sut.ReadAsync(_directory.FullName);
+        var result = await sut.ReadAsync(_directory.FullName, TestContext.Current.CancellationToken);
 
         result.Should().NotBeNull();
         result.LocalUntracked.Should().Be(2);
@@ -209,7 +209,7 @@ public sealed class LibGit2SharpRepositoryInfoReaderTests : IDisposable
                 + "# branch.head cli-branch\0# branch.upstream origin/cli-branch\0# branch.ab +0 -5\0");
         var sut = new LibGit2SharpRepositoryInfoReader(_tags, commander, _logger);
 
-        var result = await sut.ReadAsync(_directory.FullName);
+        var result = await sut.ReadAsync(_directory.FullName, TestContext.Current.CancellationToken);
 
         result.Should().NotBeNull();
         result.CurrentBranch.Should().Be("cli-branch");
@@ -235,7 +235,7 @@ public sealed class LibGit2SharpRepositoryInfoReaderTests : IDisposable
         A.CallTo(() => commander.CommandAsync(A<string>._, A<CancellationToken>._, A<string[]>._)).Returns(output);
         var sut = new LibGit2SharpRepositoryInfoReader(_tags, commander, _logger);
 
-        var result = await sut.ReadAsync(_directory.FullName);
+        var result = await sut.ReadAsync(_directory.FullName, TestContext.Current.CancellationToken);
 
         result.Should().BeNull();
         A.CallTo(() => _tags.GetTagsAsync(A<IRepository>._)).MustNotHaveHappened();
@@ -272,11 +272,11 @@ public sealed class LibGit2SharpRepositoryInfoReaderTests : IDisposable
             monitoringState, monitoringState, A.Fake<IRepositorySnapshotStore>(),
             new RepositoryMonitorServiceConfiguration(TimeSpan.FromMilliseconds(10)), _logger);
 
-        var scan = monitor.ScanAsync();
+        var scan = monitor.ScanAsync(TestContext.Current.CancellationToken);
         paths.OnNext(failed.FullName);
         paths.OnNext(healthy.FullName);
         paths.OnCompleted();
-        await scan.WaitAsync(TimeSpan.FromSeconds(5));
+        await scan.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         store.Items.Should().ContainSingle(repo => repo.Name == "healthy" && repo.LocalUntracked == 1);
         store.Count.Should().Be(1);
@@ -342,7 +342,7 @@ public sealed class LibGit2SharpRepositoryInfoReaderTests : IDisposable
         var commander = A.Fake<IGitCommander>();
         var sut = new LibGit2SharpRepositoryInfoReader(_tags, commander, _logger);
 
-        var result = await sut.ReadAsync(barePath);
+        var result = await sut.ReadAsync(barePath, TestContext.Current.CancellationToken);
 
         result.Should().NotBeNull();
         result.IsBare.Should().BeTrue();
@@ -373,7 +373,7 @@ public sealed class LibGit2SharpRepositoryInfoReaderTests : IDisposable
             repo.Branches.Remove("upstream");
         }
 
-        var result = await _sut.ReadAsync(_directory.FullName);
+        var result = await _sut.ReadAsync(_directory.FullName, TestContext.Current.CancellationToken);
 
         result.Should().NotBeNull();
         result.CurrentBranch.Should().Be(branchName);
@@ -398,7 +398,7 @@ public sealed class LibGit2SharpRepositoryInfoReaderTests : IDisposable
 
         LibGit2Sharp.Commands.Checkout(repo, commit);
 
-        var result = await _sut.ReadAsync(_directory.FullName);
+        var result = await _sut.ReadAsync(_directory.FullName, TestContext.Current.CancellationToken);
 
         result.Should().NotBeNull();
         result.CurrentBranch.Should().Be(tagged ? "release-test" : commit.Id.Sha);

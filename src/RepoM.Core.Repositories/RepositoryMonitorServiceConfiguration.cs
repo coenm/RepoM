@@ -6,10 +6,7 @@ public sealed record RepositoryMonitorServiceConfiguration
 {
     public RepositoryMonitorServiceConfiguration(TimeSpan snapshotSaveDebounceInterval)
     {
-        if (snapshotSaveDebounceInterval < TimeSpan.Zero)
-        {
-            throw new ArgumentOutOfRangeException(nameof(snapshotSaveDebounceInterval));
-        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(snapshotSaveDebounceInterval, TimeSpan.Zero);
 
         SnapshotSaveDebounceInterval = snapshotSaveDebounceInterval;
     }
