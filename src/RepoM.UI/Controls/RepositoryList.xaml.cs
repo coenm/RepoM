@@ -95,12 +95,9 @@ public partial class RepositoryList : UserControl
     internal async Task<bool> OpenContextMenuAsync(WpfContextMenu ctxMenu, UIElement placementTarget, PlacementMode placement)
     {
         var window = Window.GetWindow(this);
-        if (window is not null)
+        if (window is not null && !ctxMenu.Resources.MergedDictionaries.Contains(window.Resources))
         {
-            if (!ctxMenu.Resources.MergedDictionaries.Contains(window.Resources))
-            {
-                ctxMenu.Resources.MergedDictionaries.Add(window.Resources);
-            }   
+            ctxMenu.Resources.MergedDictionaries.Add(window.Resources);
         }
         
         _contextMenuCts?.Cancel();
@@ -122,7 +119,7 @@ public partial class RepositoryList : UserControl
             if (menuOpenedForLoading)
             {
                 cts.Token.ThrowIfCancellationRequested();
-                ctxMenu.Items.Add(new AcrylicMenuItem { Header = "Loading...", IsEnabled = false });
+                ctxMenu.Items.Add(new AcrylicMenuItem { Header = "Loading...", IsEnabled = false, });
                 ctxMenu.IsOpen = true;
             }
 
@@ -160,8 +157,8 @@ public partial class RepositoryList : UserControl
 
             ViewModel.LogContextMenuError(exception);
             ctxMenu.Items.Clear();
-            ctxMenu.Items.Add(new AcrylicMenuItem { Header = "Error", IsEnabled = false });
-            ctxMenu.Items.Add(new AcrylicMenuItem { Header = exception.Message, IsEnabled = false });
+            ctxMenu.Items.Add(new AcrylicMenuItem { Header = "Error", IsEnabled = false, });
+            ctxMenu.Items.Add(new AcrylicMenuItem { Header = exception.Message, IsEnabled = false, });
             ctxMenu.IsOpen = true;
             return false;
         }

@@ -12,10 +12,13 @@ public class RepositoryMonitorServiceConfigurationTests
     [InlineData(long.MaxValue)]
     public void Constructor_ShouldPreserveNonNegativeInterval(long ticks)
     {
+        // arrange
         var interval = TimeSpan.FromTicks(ticks);
 
+        // act
         var configuration = new RepositoryMonitorServiceConfiguration(interval);
 
+        // assert
         configuration.SnapshotSaveDebounceInterval.Should().Be(interval);
     }
 
@@ -24,9 +27,13 @@ public class RepositoryMonitorServiceConfigurationTests
     [InlineData(long.MinValue)]
     public void Constructor_ShouldRejectNegativeInterval(long ticks)
     {
-        Action create = () => new RepositoryMonitorServiceConfiguration(TimeSpan.FromTicks(ticks));
+        // arrange
+        var interval = TimeSpan.FromTicks(ticks);
 
-        create.Should().Throw<ArgumentOutOfRangeException>()
-            .WithParameterName("snapshotSaveDebounceInterval");
+        // act
+        Action create = () => _ = new RepositoryMonitorServiceConfiguration(interval);
+
+        // assert
+        create.Should().Throw<ArgumentOutOfRangeException>().WithParameterName("snapshotSaveDebounceInterval");
     }
 }
