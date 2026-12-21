@@ -60,14 +60,14 @@ internal sealed class GitWorktreeFamilyResolver
             }
 
             var familyPaths = new HashSet<string>(_pathComparer);
-            foreach (var worktree in paths)
+            foreach (var worktreePath in paths.Select(p => p.Path))
             {
-                if (!familyPaths.Add(worktree.Path))
+                if (!familyPaths.Add(worktreePath))
                 {
-                    throw new CliCommandException($"Git worktree list contains the path '{worktree.Path}' more than once.");
+                    throw new CliCommandException($"Git worktree list contains the path '{worktreePath}' more than once.");
                 }
 
-                visited.Add(worktree.Path);
+                visited.Add(worktreePath);
             }
 
             var primary = paths[0];
