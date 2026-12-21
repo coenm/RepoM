@@ -84,16 +84,16 @@ public class RepositoryMonitorServiceTests : IDisposable
         A.CallTo(() => _reader.ReadAsync(child.Path, A<CancellationToken>._)).Returns(child);
         using var sut = CreateWorktreeMonitor(resolver);
 
-        await sut.ScanAsync();
+        await sut.ScanAsync(TestContext.Current.CancellationToken);
 
         _store.Lookup(primary.SafePath).Value.WorktreePaths.Should().Equal(child.Path);
         _store.Lookup(child.SafePath).Value.WorktreePrimaryPath.Should().Be(primary.Path);
 
         A.CallTo(() => resolver.ResolveAsync(A<IReadOnlyList<RepositoryInfo>>._, A<CancellationToken>._))
-            .Returns([new RepositoryFamily(primary.Path, [])]);
+            .Returns([new RepositoryFamily(primary.Path, []), ]);
         A.CallTo(() => _scanner.Scan(A<IEnumerable<string>>._, A<CancellationToken>._))
-            .Returns(new[] { primary.Path }.ToObservable());
-        await sut.ScanAsync();
+            .Returns(new[] { primary.Path, }.ToObservable());
+        await sut.ScanAsync(TestContext.Current.CancellationToken);
 
         _store.Lookup(primary.SafePath).Value.WorktreePaths.Should().BeEmpty();
         _store.Lookup(child.SafePath).HasValue.Should().BeFalse();
@@ -108,9 +108,9 @@ public class RepositoryMonitorServiceTests : IDisposable
         bool enabled = false;
         A.CallTo(() => resolver.IsEligible(A<string>._, A<IReadOnlyList<string>>._)).Returns(true);
         A.CallTo(() => resolver.ResolveAsync(A<IReadOnlyList<RepositoryInfo>>._, A<CancellationToken>._))
-            .Returns([new RepositoryFamily(primary.Path, [child.Path])]);
+            .Returns([new RepositoryFamily(primary.Path, [child.Path, ]), ]);
         A.CallTo(() => _scanner.Scan(A<IEnumerable<string>>._, A<CancellationToken>._))
-            .ReturnsLazily(() => (enabled ? new[] { primary.Path, child.Path } : [primary.Path]).ToObservable());
+            .ReturnsLazily(() => (enabled ? new[] { primary.Path, child.Path, } : [primary.Path]).ToObservable());
         A.CallTo(() => _reader.ReadAsync(primary.Path, A<CancellationToken>._)).Returns(primary);
         A.CallTo(() => _reader.ReadAsync(child.Path, A<CancellationToken>._)).Returns(child);
         using var sut = new RepositoryMonitorService(_scanner, _watcher, _reader, _store, _fileSystem,
@@ -141,7 +141,7 @@ public class RepositoryMonitorServiceTests : IDisposable
         _store.AddOrUpdate(child);
         using var sut = CreateWorktreeMonitor(resolver);
         using var cts = new CancellationTokenSource();
-        cts.Cancel();
+        await cts.CancelAsync();
 
         Func<Task> scan = () => sut.ScanAsync(cts.Token);
 
@@ -155,14 +155,14 @@ public class RepositoryMonitorServiceTests : IDisposable
         var parent = new RepositoryInfo
         {
             Path = @"C:\repos\primary", SafePath = "C:/repos/primary", Name = "primary",
-            WorktreePaths = [@"C:\repos\child"],
+            WorktreePaths = [@"C:\repos\child", ],
         };
         var child = new RepositoryInfo
         {
             Path = @"C:\repos\child", SafePath = "C:/repos/child", Name = "child",
             WorktreePrimaryPath = parent.Path,
         };
-        A.CallTo(() => _snapshotStore.LoadAsync(A<CancellationToken>._)).Returns([parent, child]);
+        A.CallTo(() => _snapshotStore.LoadAsync(A<CancellationToken>._)).Returns([parent, child,]);
 
         await _sut.StartAsync();
 
@@ -175,7 +175,7 @@ public class RepositoryMonitorServiceTests : IDisposable
     public async Task StartAsync_WhenDisabled_HidesLegacyCachedGitFileEntries()
     {
         var child = new RepositoryInfo { Path = @"C:\repos\child", SafePath = "C:/repos/child", Name = "child" };
-        A.CallTo(() => _snapshotStore.LoadAsync(A<CancellationToken>._)).Returns([child]);
+        A.CallTo(() => _snapshotStore.LoadAsync(A<CancellationToken>._)).Returns([child, ]);
         A.CallTo(() => _fileSystem.Path.Combine(child.Path, ".git")).Returns(@"C:\repos\child\.git");
         A.CallTo(() => _fileSystem.File.Exists(@"C:\repos\child\.git")).Returns(true);
 
@@ -221,34 +221,48 @@ public class RepositoryMonitorServiceTests : IDisposable
         _store.Lookup(parent.SafePath).HasValue.Should().BeTrue();
     }
 
-    private RepositoryMonitorService CreateWorktreeMonitor(IRepositoryFamilyResolver resolver) => new(
-        _scanner, _watcher, _reader, _store, _fileSystem, () => [@"C:\repos"],
-        _monitoringState, _monitoringState, _snapshotStore,
-        new RepositoryMonitorServiceConfiguration(TimeSpan.FromMilliseconds(10), true, resolver), _logger);
+    private RepositoryMonitorService CreateWorktreeMonitor(IRepositoryFamilyResolver resolver)
+    {
+        return new(
+            _scanner,
+            _watcher,
+            _reader,
+            _store,
+            _fileSystem,
+            () => [@"C:\repos",],
+            _monitoringState,
+            _monitoringState,
+            _snapshotStore,
+            new RepositoryMonitorServiceConfiguration(
+                TimeSpan.FromMilliseconds(10),
+                true,
+                resolver),
+            _logger);
+    }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void AutomaticMonitoring_ShouldRespectExplicitOptOut(bool initiallyEnabled)
     {
-        const string path = "C:/Repos/Example";
+        const string PATH = "C:/Repos/Example";
         if (initiallyEnabled)
         {
-            _monitoringState.EnableMonitoring(path);
+            _monitoringState.EnableMonitoring(PATH);
         }
 
-        _monitoringState.SetMonitored(path, false);
+        _monitoringState.SetMonitored(PATH, false);
         List<bool> changes = [];
         _monitoringState.MonitoringChanged += (_, monitored) => changes.Add(monitored);
 
-        _monitoringState.EnableMonitoring(path.ToLowerInvariant());
-        _monitoringState.IsMonitored(path).Should().BeFalse();
+        _monitoringState.EnableMonitoring(PATH.ToLowerInvariant());
+        _monitoringState.IsMonitored(PATH).Should().BeFalse();
         changes.Should().BeEmpty();
 
-        _monitoringState.SetMonitored(path, true);
-        _monitoringState.IsMonitored(path).Should().BeTrue();
+        _monitoringState.SetMonitored(PATH, true);
+        _monitoringState.IsMonitored(PATH).Should().BeTrue();
         changes.Should().Equal(true);
-        _monitoringState.EnableMonitoring(path);
+        _monitoringState.EnableMonitoring(PATH);
         changes.Should().Equal(true);
     }
 
@@ -326,7 +340,7 @@ public class RepositoryMonitorServiceTests : IDisposable
 
         // Act
         _store.AddOrUpdate(new RepositoryInfo { Path = @"c:\repos\saved", SafePath = "c:/repos/saved", Name = "saved", });
-        await saveCompleted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await saveCompleted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         // Assert
         A.CallTo(() => snapshotStore.SaveAsync(A<IEnumerable<RepositoryInfo>>._, A<CancellationToken>._)).MustHaveHappenedOnceExactly();
@@ -555,7 +569,7 @@ public class RepositoryMonitorServiceTests : IDisposable
 
         A.CallTo(() => fakeStore.Items).Returns([repoInfo,]);
         A.CallTo(() => _fileSystem.Directory.Exists(@"c:\repos\blocking"))
-            .ReturnsLazily(call =>
+            .ReturnsLazily(_ =>
             {
                 called.Release();
                 gate.Wait(); // hold the first call inside RemoveStaleRepositories
@@ -570,7 +584,7 @@ public class RepositoryMonitorServiceTests : IDisposable
         var firstCall = Task.Run(() => sut.RemoveStaleRepositories());
 
         // Wait until the first call has entered the method
-        var entered = await called.WaitAsync(TimeSpan.FromSeconds(30));
+        var entered = await called.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
         entered.Should().BeTrue("the first call should have entered RemoveStaleRepositories within the timeout");
         sut.IsStalenessCheckRunning.Should().BeTrue();
 
@@ -645,7 +659,7 @@ public class RepositoryMonitorServiceTests : IDisposable
         watchSubject.OnNext(new RepositoryChangeEvent(@"c:\repos\newrepo\.git\HEAD", RepositoryChangeType.Added));
 
         // Assert - give async pipeline time to complete
-        await Task.Delay(500);
+        await Task.Delay(500, TestContext.Current.CancellationToken);
         A.CallTo(() => _reader.ReadAsync(@"c:\repos\newrepo\.git\HEAD", A<CancellationToken>._)).MustHaveHappened();
     }
 
@@ -671,7 +685,7 @@ public class RepositoryMonitorServiceTests : IDisposable
         watchSubject.OnNext(new RepositoryChangeEvent(@"c:\repos\modifiedrepo\.git\HEAD", RepositoryChangeType.Modified));
 
         // Assert
-        await Task.Delay(500);
+        await Task.Delay(500, TestContext.Current.CancellationToken);
         A.CallTo(() => _reader.ReadAsync(@"c:\repos\modifiedrepo\.git\HEAD", A<CancellationToken>._)).MustHaveHappened();
     }
 
@@ -697,7 +711,7 @@ public class RepositoryMonitorServiceTests : IDisposable
         watchSubject.OnNext(new RepositoryChangeEvent(@"c:\repos\removedrepo\.git\HEAD", RepositoryChangeType.Removed));
 
         // Assert
-        await Task.Delay(100);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
         _store.Count.Should().Be(0);
     }
 
@@ -733,7 +747,7 @@ public class RepositoryMonitorServiceTests : IDisposable
 
         // Act
         var scanTask = _sut.ScanAsync(cts.Token);
-        cts.Cancel();
+        await cts.CancelAsync();
 
         // Assert
         Func<Task> act = () => scanTask;
@@ -888,7 +902,7 @@ public class RepositoryMonitorServiceTests : IDisposable
         _monitoringState.SetMonitored("c:/repos/myrepo", true);
 
         using var cts = new CancellationTokenSource();
-        cts.Cancel();
+        await cts.CancelAsync();
 
         A.CallTo(() => _fileSystem.Path.Combine(A<string>._, A<string>._, A<string>._))
             .Returns(@"c:\repos\myrepo\.git\HEAD");
@@ -1026,10 +1040,10 @@ public class RepositoryMonitorServiceTests : IDisposable
 
         await _sut.StartAsync();
 
-        // Act â€” trigger the event handler
+        // Act - trigger the event handler
         _sut.ActivateMonitoring("c:/repos/watched");
 
-        // Assert â€” watcher.Watch should have been called for the repo's .git dir
+        // Assert - watcher.Watch should have been called for the repo's .git dir
         A.CallTo(() => _watcher.Watch(A<IEnumerable<string>>.That.Contains(@"c:\repos\watched\.git")))
             .MustHaveHappened();
     }
@@ -1040,7 +1054,7 @@ public class RepositoryMonitorServiceTests : IDisposable
         // Arrange
         await _sut.StartAsync();
 
-        // Act â€” activate monitoring for a repo that doesn't exist in the store
+        // Act - activate monitoring for a repo that doesn't exist in the store
         Action act = () => _sut.ActivateMonitoring("c:/repos/nonexistent");
 
         // Assert
@@ -1097,12 +1111,12 @@ public class RepositoryMonitorServiceTests : IDisposable
 
         await _sut.StartAsync();
 
-        // Act â€” activate twice
+        // Act - activate twice
         _sut.ActivateMonitoring("c:/repos/dup");
         _sut.DeactivateMonitoring("c:/repos/dup");
         _sut.ActivateMonitoring("c:/repos/dup");
 
-        // Assert â€” should not throw
+        // Assert - should not throw
         _store.Count.Should().Be(1);
     }
 
@@ -1140,7 +1154,7 @@ public class RepositoryMonitorServiceTests : IDisposable
     [Fact]
     public async Task TryResolveGitDir_ShouldResolveWorktreeGitFile()
     {
-        // Arrange â€” .git is a file with gitdir pointing elsewhere
+        // Arrange - .git is a file with gitdir pointing elsewhere
         var repoInfo = new RepositoryInfo
         {
             Path = @"c:\repos\worktree",
@@ -1167,7 +1181,7 @@ public class RepositoryMonitorServiceTests : IDisposable
         // Act
         _sut.ActivateMonitoring("c:/repos/worktree");
 
-        // Assert â€” watcher should be set up for the resolved gitdir
+        // Assert - watcher should be set up for the resolved gitdir
         A.CallTo(() => _watcher.Watch(A<IEnumerable<string>>.That.Contains(@"c:\repos\main\.git\worktrees\worktree")))
             .MustHaveHappened();
     }
@@ -1283,7 +1297,7 @@ public class RepositoryMonitorServiceTests : IDisposable
 
         // Assert
         result.Should().NotBeNull();
-        result!.Name.Should().Be("refreshed");
+        result.Name.Should().Be("refreshed");
         result.LastSeen.Should().BeOnOrAfter(DateTimeOffset.UtcNow.AddSeconds(-5));
         _store.Count.Should().Be(1);
     }
@@ -1332,7 +1346,7 @@ public class RepositoryMonitorServiceTests : IDisposable
     [InlineData("c:/repos/cached/")]
     public async Task RefreshRepositoryAsync_ShouldReturnCachedRepo_WhenRecentlyUpdated(string path)
     {
-        // Arrange â€” put a recently-updated repo in the store
+        // Arrange - put a recently-updated repo in the store
         var repoInfo = new RepositoryInfo
         {
             Path = @"c:\repos\cached",
@@ -1345,7 +1359,7 @@ public class RepositoryMonitorServiceTests : IDisposable
         // Act
         var result = await _sut.RefreshRepositoryAsync(path, CancellationToken.None);
 
-        // Assert â€” should return cached version without calling reader
+        // Assert - should return cached version without calling reader
         result.Should().BeSameAs(repoInfo);
         A.CallTo(() => _reader.ReadAsync(A<string>._, A<CancellationToken>._)).MustNotHaveHappened();
     }
@@ -1383,7 +1397,7 @@ public class RepositoryMonitorServiceTests : IDisposable
 
         // Act
         var firstCall = Task.Run(() => sut.RefreshAllAsync(CancellationToken.None));
-        var didEnter = await entered.WaitAsync(TimeSpan.FromSeconds(5));
+        var didEnter = await entered.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         didEnter.Should().BeTrue();
 
         // Second call should return immediately
@@ -1392,7 +1406,7 @@ public class RepositoryMonitorServiceTests : IDisposable
         gate.Release();
         await firstCall;
 
-        // Assert â€” reader should only have been called once (from first call)
+        // Assert - reader should only have been called once (from first call)
         A.CallTo(() => _reader.ReadAsync(A<string>._, A<CancellationToken>._)).MustHaveHappenedOnceExactly();
     }
 
@@ -1433,7 +1447,7 @@ public class RepositoryMonitorServiceTests : IDisposable
         // Act
         await _sut.RefreshAllAsync(CancellationToken.None);
 
-        // Assert â€” reader should only be called for the monitored repo
+        // Assert - reader should only be called for the monitored repo
         A.CallTo(() => _reader.ReadAsync(@"c:\repos\monitored\.git\HEAD", A<CancellationToken>._)).MustHaveHappened();
         A.CallTo(() => _reader.ReadAsync(A<string>.That.Contains("unmonitored"), A<CancellationToken>._)).MustNotHaveHappened();
     }
@@ -1467,11 +1481,11 @@ public class RepositoryMonitorServiceTests : IDisposable
 
         await _sut.StartAsync();
 
-        // Act â€” trigger change detection which calls ReadAndUpdateRepositoryAsync
+        // Act - trigger change detection which calls ReadAndUpdateRepositoryAsync
         watchSubject.OnNext(new RepositoryChangeEvent(@"c:\repos\retry\.git\HEAD", RepositoryChangeType.Added));
 
-        // Assert â€” give async pipeline time to complete retries
-        await Task.Delay(1000);
+        // Assert - give async pipeline time to complete retries
+        await Task.Delay(1000, TestContext.Current.CancellationToken);
         callCount.Should().Be(3);
         _store.Count.Should().Be(1);
     }
@@ -1492,7 +1506,7 @@ public class RepositoryMonitorServiceTests : IDisposable
         watchSubject.OnNext(new RepositoryChangeEvent(@"c:\repos\failing\.git\HEAD", RepositoryChangeType.Modified));
 
         // Assert
-        await Task.Delay(1000);
+        await Task.Delay(1000, TestContext.Current.CancellationToken);
         _store.Count.Should().Be(0);
         A.CallTo(() => _reader.ReadAsync(@"c:\repos\failing\.git\HEAD", A<CancellationToken>._))
             .MustHaveHappened(3, Times.Exactly);
@@ -1520,7 +1534,7 @@ public class RepositoryMonitorServiceTests : IDisposable
         // Act
         watchSubject.OnNext(new RepositoryChangeEvent(@"c:\repos\updated\.git\HEAD", RepositoryChangeType.Added));
 
-        await Task.Delay(500);
+        await Task.Delay(500, TestContext.Current.CancellationToken);
 
         // Assert
         repoInfo.LastSeen.Should().BeOnOrAfter(beforeUpdate);
@@ -1542,7 +1556,7 @@ public class RepositoryMonitorServiceTests : IDisposable
         // Act
         watchSubject.OnNext(new RepositoryChangeEvent(@"c:\repos\nullrepo\.git\HEAD", RepositoryChangeType.Added));
 
-        await Task.Delay(500);
+        await Task.Delay(500, TestContext.Current.CancellationToken);
 
         // Assert
         _store.Count.Should().Be(0);
@@ -1551,7 +1565,7 @@ public class RepositoryMonitorServiceTests : IDisposable
     [Fact]
     public async Task StartAsync_ShouldSetupRepoWatchers_ForMonitoredReposInStore()
     {
-        // Arrange â€” add a monitored repo to the store before starting
+        // Arrange - add a monitored repo to the store before starting
         var repoInfo = new RepositoryInfo
         {
             Path = @"c:\repos\premonitored",
@@ -1572,9 +1586,9 @@ public class RepositoryMonitorServiceTests : IDisposable
         await _sut.StartAsync();
 
         // Allow time for the store subscription to process
-        await Task.Delay(200);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
 
-        // Assert â€” watcher should have been set up for the repo's .git dir
+        // Assert - watcher should have been set up for the repo's .git dir
         A.CallTo(() => _watcher.Watch(A<IEnumerable<string>>.That.Contains(@"c:\repos\premonitored\.git")))
             .MustHaveHappened();
     }
@@ -1596,10 +1610,10 @@ public class RepositoryMonitorServiceTests : IDisposable
 
         await _sut.StartAsync();
 
-        // Act â€” send a removal event with backslash path and .git suffix
+        // Act - send a removal event with backslash path and .git suffix
         watchSubject.OnNext(new RepositoryChangeEvent(@"c:\repos\removeme\.git\HEAD", RepositoryChangeType.Removed));
 
-        await Task.Delay(100);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
 
         // Assert
         _store.Count.Should().Be(0);
@@ -1613,7 +1627,7 @@ public class RepositoryMonitorServiceTests : IDisposable
         var scanSubject = new Subject<string>();
 
         A.CallTo(() => _scanner.Scan(A<IEnumerable<string>>._, A<CancellationToken>._))
-            .ReturnsLazily(call =>
+            .ReturnsLazily(_ =>
             {
                 scanStarted.Release();
                 return scanSubject.AsObservable();
@@ -1621,7 +1635,7 @@ public class RepositoryMonitorServiceTests : IDisposable
 
         // Act
         var scanTask = _sut.ScanAsync(CancellationToken.None);
-        await scanStarted.WaitAsync(TimeSpan.FromSeconds(5));
+        await scanStarted.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         _sut.CancelAllScans();
 
         // Assert
@@ -1654,13 +1668,13 @@ public class RepositoryMonitorServiceTests : IDisposable
 
         var first = hoverFirst
             ? _sut.RefreshRepositoryAsync(repo.Path + @"\", hoverCts.Token)
-            : (Task)_sut.RefreshAllAsync(CancellationToken.None);
+            : _sut.RefreshAllAsync(CancellationToken.None);
         var readerToken = await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
         var second = hoverFirst
             ? _sut.RefreshAllAsync(CancellationToken.None)
             : _sut.RefreshRepositoryAsync(repo.Path + @"\", hoverCts.Token);
         await joined.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
-        hoverCts.Cancel();
+        await hoverCts.CancelAsync();
         var hover = hoverFirst ? first : second;
         var general = hoverFirst ? second : first;
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => hover.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None));
@@ -1723,7 +1737,7 @@ public class RepositoryMonitorServiceTests : IDisposable
 
         var first = _sut.RefreshRepositoryAsync(@"c:\repos\.github-first");
         var second = _sut.RefreshRepositoryAsync(@"c:\repos\.github-second");
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         try
         {
             Assert.Equal(2, Volatile.Read(ref count));
@@ -1734,7 +1748,7 @@ public class RepositoryMonitorServiceTests : IDisposable
         {
             release.TrySetResult(null);
         }
-        await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(5));
+        await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -1745,8 +1759,8 @@ public class RepositoryMonitorServiceTests : IDisposable
             Task.FromException<RepositoryInfo?>(new InvalidOperationException("read failed")),
             Task.FromResult<RepositoryInfo?>(repo));
 
-        (await _sut.RefreshRepositoryAsync(repo.Path)).Should().BeNull();
-        (await _sut.RefreshRepositoryAsync(repo.Path)).Should().BeSameAs(repo);
+        (await _sut.RefreshRepositoryAsync(repo.Path, TestContext.Current.CancellationToken)).Should().BeNull();
+        (await _sut.RefreshRepositoryAsync(repo.Path, TestContext.Current.CancellationToken)).Should().BeSameAs(repo);
         A.CallTo(() => _reader.ReadAsync(A<string>._, A<CancellationToken>._)).MustHaveHappenedTwiceExactly();
     }
 
@@ -1771,9 +1785,9 @@ public class RepositoryMonitorServiceTests : IDisposable
         var tasks = Enumerable.Range(0, 32)
             .Select(i => Task.Run(() => _sut.RefreshRepositoryAsync(i % 2 == 0 ? repo.Path : @"C:/repos/shared/")))
             .ToArray();
-        await allJoined.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await allJoined.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         release.SetResult(repo);
-        var results = await Task.WhenAll(tasks).WaitAsync(TimeSpan.FromSeconds(5));
+        var results = await Task.WhenAll(tasks).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         results.Should().OnlyContain(result => ReferenceEquals(result, repo));
         A.CallTo(() => _reader.ReadAsync(A<string>._, A<CancellationToken>._)).MustHaveHappenedOnceExactly();
@@ -1783,7 +1797,7 @@ public class RepositoryMonitorServiceTests : IDisposable
     public async Task Refresh_ShouldNotStartWhenAlreadyCancelled()
     {
         using var cts = new CancellationTokenSource();
-        cts.Cancel();
+        await cts.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _sut.RefreshRepositoryAsync(@"c:\repos\cancelled", cts.Token));
 
