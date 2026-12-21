@@ -116,7 +116,7 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
             var familyRescanSubscription = _familyRescans
                 .Throttle(TimeSpan.FromSeconds(1))
                 .Where(_ => _configuration.EnableWorktrees)
-                .Select(_ => Observable.FromAsync(() => ScanAsync())
+                .Select(_ => Observable.FromAsync(token => ScanAsync(token))
                     .Catch<Unit, Exception>(ex =>
                     {
                         _logger.LogError(ex, "Error rescanning worktree families");
@@ -254,22 +254,20 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
 
         var repoPath = repo.Path;
         var subscription = _watcher
-            .Watch([gitDirPath])
+            .Watch([gitDirPath, ])
             .Subscribe(
                 changeEvent => OnRepositoryChangeDetected(
-                    new RepositoryChangeEvent(repoPath, changeEvent.ChangeType)),
+                    changeEvent with { Path = repoPath, }),
                 ex => _logger.LogError(ex, "Error in repository watcher"));
 
         lock (_repoWatcherLock)
         {
             // Re-check in case we raced.
-            if (_repoWatcherSubscriptions.ContainsKey(safePath))
+            if (!_repoWatcherSubscriptions.TryAdd(safePath, subscription))
             {
                 subscription.Dispose();
                 return;
             }
-
-            _repoWatcherSubscriptions.Add(safePath, subscription);
         }
 
         _subscriptions?.Add(subscription);
@@ -327,9 +325,9 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
             var value = gitDirLine.Split(':', 2)[1].Trim();
             value = value.Trim('\"', '\'');
 
-            if (!System.IO.Path.IsPathRooted(value))
+            if (!Path.IsPathRooted(value))
             {
-                value = System.IO.Path.GetFullPath(System.IO.Path.Combine(repoRootPath, value));
+                value = Path.GetFullPath(Path.Combine(repoRootPath, value));
             }
 
             if (!_fileSystem.Directory.Exists(value))
@@ -480,8 +478,10 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
             }).ToArray();
     }
 
-    private bool HasGitFile(string repositoryPath) =>
-        _fileSystem.File.Exists(_fileSystem.Path.Combine(repositoryPath, ".git"));
+    private bool HasGitFile(string repositoryPath)
+    {
+        return _fileSystem.File.Exists(_fileSystem.Path.Combine(repositoryPath, ".git"));
+    }
 
     private IObservable<RepositoryInfo> CreateWorktreeScanPipeline(CancellationToken ct)
     {
@@ -514,10 +514,8 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
                 {
                     throw new InvalidOperationException($"Could not read previously discovered repository '{path}'.");
                 }
-                if (repository != null)
-                {
-                    repository.LastSeen = DateTimeOffset.UtcNow;
-                }
+
+                repository?.LastSeen = DateTimeOffset.UtcNow;
 
                 return repository;
             }))
