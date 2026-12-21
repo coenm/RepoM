@@ -751,7 +751,7 @@ public partial class DemoContextMenuSnapshotTests
             FilterBox = (TextBox)_window.FindName("txtFilter");
             ContextMenu = (AcrylicContextMenu)_repositoryList.FindName("mnuRepositoryContext");
             await WaitUntilAsync(
-                () => List.Items.Count == _store.Count,
+                () => List.Items.Count == _store.Items.Count(item => item.WorktreePrimaryPath == null),
                 "The demo repositories were not shown in the main window.");
             Repository = List.Items.Cast<RepositoryViewModel>().Single(item => item.Name == "RepoM");
             List.ScrollIntoView(Repository);

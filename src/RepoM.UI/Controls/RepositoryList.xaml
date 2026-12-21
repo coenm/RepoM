@@ -7,41 +7,79 @@
              xmlns:viewModels="clr-namespace:RepoM.UI.ViewModels"
              d:DataContext="{d:DesignInstance viewModels:RepositoryListViewModel, IsDesignTimeCreatable=False}"
              mc:Ignorable="d">
-    <ListBox x:Name="lstRepositories"
-             DockPanel.Dock="Top"
-             ItemsSource="{Binding ItemsSource}"
-             SelectedItem="{Binding SelectedRepository, Mode=TwoWay}"
-             HorizontalContentAlignment="Stretch"
-             ItemContainerStyle="{DynamicResource RepositoryRow}"
-             Background="Transparent" BorderThickness="0"
-             Foreground="{DynamicResource PreviewForeground}"
-             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-             MouseDoubleClick="LstRepositories_MouseDoubleClick"
-             KeyDown="LstRepositories_KeyDown"
-             ContextMenuOpening="LstRepositories_ContextMenuOpening"
-             VerticalAlignment="Top"
-             VerticalContentAlignment="Top"
-             SelectionMode="Single"
-             Margin="0,10,0,0"
-             VirtualizingPanel.IsVirtualizing="True"
-             VirtualizingPanel.VirtualizationMode="Recycling"
-             VirtualizingPanel.ScrollUnit="Pixel">
-        <ListBox.ItemsPanel>
-            <ItemsPanelTemplate>
-                <VirtualizingStackPanel />
-            </ItemsPanelTemplate>
-        </ListBox.ItemsPanel>
-        <ListBox.ItemTemplate>
-            <DataTemplate>
-                <controls:RepositoryComponent />
-            </DataTemplate>
-        </ListBox.ItemTemplate>
-        <ListBox.ContextMenu>
-            <controls:AcrylicContextMenu x:Name="mnuRepositoryContext" UseFlatPopupStyle="True"
-                                        HasDropShadow="False"
-                                        Background="{DynamicResource PreviewMenuBackground}"
-                                        Foreground="{DynamicResource PreviewForeground}"
-                                        BorderBrush="{DynamicResource PreviewMenuBorder}" BorderThickness="1" />
-        </ListBox.ContextMenu>
-    </ListBox>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Border x:Name="StickyRepositoryHeader" Visibility="Collapsed"
+                Height="34" Margin="0,10,4,0" Padding="12,0,8,0" CornerRadius="6"
+                Background="{DynamicResource PreviewPrimarySurface}"
+                ToolTip="{Binding Path}" AutomationProperties.Name="{Binding Name}"
+                MouseLeftButtonUp="StickyRepositoryHeader_MouseLeftButtonUp"
+                ContextMenuOpening="StickyRepositoryHeader_ContextMenuOpening">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="30" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold"
+                           Foreground="{DynamicResource PreviewAccent}"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <ToggleButton x:Name="StickyFavoriteButton" Grid.Column="1" VerticalAlignment="Center"
+                              Style="{DynamicResource RepositoryFavoriteButton}"
+                              IsChecked="{Binding IsFavorite, Mode=OneWay}" Click="StickyFavorite_Click"
+                              ToolTip="{DynamicResource RepositoryToggleFavorite}"
+                              AutomationProperties.Name="{DynamicResource RepositoryToggleFavorite}" />
+            </Grid>
+            <Border.ContextMenu>
+                <controls:AcrylicContextMenu x:Name="mnuStickyRepositoryContext" UseFlatPopupStyle="True"
+                                            HasDropShadow="False"
+                                            Background="{DynamicResource PreviewMenuBackground}"
+                                            Foreground="{DynamicResource PreviewForeground}"
+                                            BorderBrush="{DynamicResource PreviewMenuBorder}" BorderThickness="1" />
+            </Border.ContextMenu>
+        </Border>
+        <ListBox x:Name="lstRepositories"
+                 Grid.Row="1"
+                 DockPanel.Dock="Top"
+                 ItemsSource="{Binding ItemsSource}"
+                 SelectedItem="{Binding SelectedRepository, Mode=TwoWay}"
+                 HorizontalContentAlignment="Stretch"
+                 ItemContainerStyle="{DynamicResource RepositoryRow}"
+                 Background="Transparent" BorderThickness="0"
+                 Foreground="{DynamicResource PreviewForeground}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 ScrollViewer.VerticalScrollBarVisibility="Visible"
+                 ScrollViewer.CanContentScroll="True"
+                 ScrollViewer.ScrollChanged="LstRepositories_ScrollChanged"
+                 MouseDoubleClick="LstRepositories_MouseDoubleClick"
+                 KeyDown="LstRepositories_KeyDown"
+                 ContextMenuOpening="LstRepositories_ContextMenuOpening"
+                 VerticalAlignment="Top"
+                 VerticalContentAlignment="Top"
+                 SelectionMode="Single"
+                 Margin="0,10,-4,0"
+                 VirtualizingPanel.IsVirtualizing="True"
+                 VirtualizingPanel.VirtualizationMode="Recycling"
+                 VirtualizingPanel.ScrollUnit="Item">
+            <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <VirtualizingStackPanel />
+                </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <controls:RepositoryComponent />
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+            <ListBox.ContextMenu>
+                <controls:AcrylicContextMenu x:Name="mnuRepositoryContext" UseFlatPopupStyle="True"
+                                            HasDropShadow="False"
+                                            Background="{DynamicResource PreviewMenuBackground}"
+                                            Foreground="{DynamicResource PreviewForeground}"
+                                            BorderBrush="{DynamicResource PreviewMenuBorder}" BorderThickness="1" />
+            </ListBox.ContextMenu>
+        </ListBox>
+    </Grid>
 </UserControl>

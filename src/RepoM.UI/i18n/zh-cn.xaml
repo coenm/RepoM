@@ -39,6 +39,9 @@
     <system:String x:Key="WorktreePreviewExplorer">在资源管理器中打开</system:String>
     <system:String x:Key="WorktreePreviewGit">Git</system:String>
     <system:String x:Key="WorktreePreviewGoToPrimary">转到主仓库</system:String>
+    <system:String x:Key="WorktreeToggle">展开或折叠工作树</system:String>
+    <system:String x:Key="WorktreeShowAll">全部</system:String>
+    <system:String x:Key="WorktreeShowAllHint">显示所有工作树，而不仅是匹配项</system:String>
     <system:String x:Key="WorktreePreviewOtherWorktrees">工作树</system:String>
     <system:String x:Key="WorktreePreviewBranchInUse">{0}（正在使用：{1}）</system:String>
     <system:String x:Key="WorktreePreviewMenuNotice">仅预览，不执行外部操作</system:String>

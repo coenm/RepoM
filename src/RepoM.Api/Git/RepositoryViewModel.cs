@@ -1,6 +1,7 @@
 namespace RepoM.Api.Git;
 
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
@@ -42,6 +43,10 @@ public sealed class RepositoryViewModel : IRepositoryView, INotifyPropertyChange
     private string? _cachedRepositoryStatusWithBranch;
     private bool _isSynchronizing;
     private bool _isExpanded = true;
+    private bool _areWorktreesExpanded = true;
+    private bool _showAllWorktrees;
+    private bool _isFamilyFiltering;
+    private bool _isContextOnly;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -101,6 +106,14 @@ public sealed class RepositoryViewModel : IRepositoryView, INotifyPropertyChange
 
     private void NotifyCollectionProperties(RepositoryInfo oldInfo, RepositoryInfo newInfo)
     {
+        if (oldInfo.WorktreePrimaryPath != newInfo.WorktreePrimaryPath || !oldInfo.WorktreePaths.SequenceEqual(newInfo.WorktreePaths))
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsWorktree)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(WorktreePrimaryPath)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasWorktrees)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(WorktreeCount)));
+        }
+
         if (!oldInfo.Branches.SequenceEqual(newInfo.Branches))
         {
             PropertyChanged?.Invoke(this, _branchesArgs);
@@ -162,6 +175,60 @@ public sealed class RepositoryViewModel : IRepositoryView, INotifyPropertyChange
     }
 
     public bool IsFavorite => _favoriteService.IsFavorite(_info.SafePath);
+
+    public bool IsWorktree => _info.WorktreePrimaryPath != null;
+
+    public string? WorktreePrimaryPath => _info.WorktreePrimaryPath;
+
+    public IReadOnlyList<string> WorktreePaths => _info.WorktreePaths;
+
+    public bool HasWorktrees => !IsWorktree && _info.WorktreePaths.Length > 0;
+
+    public int WorktreeCount => HasWorktrees ? _info.WorktreePaths.Length : 0;
+
+    public bool AreWorktreesExpanded
+    {
+        get => _areWorktreesExpanded;
+        set
+        {
+            if (_areWorktreesExpanded == value) return;
+            _areWorktreesExpanded = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AreWorktreesExpanded)));
+        }
+    }
+
+    public bool ShowAllWorktrees
+    {
+        get => _showAllWorktrees;
+        set
+        {
+            if (_showAllWorktrees == value) return;
+            _showAllWorktrees = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowAllWorktrees)));
+        }
+    }
+
+    public bool IsFamilyFiltering
+    {
+        get => _isFamilyFiltering;
+        set
+        {
+            if (_isFamilyFiltering == value) return;
+            _isFamilyFiltering = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsFamilyFiltering)));
+        }
+    }
+
+    public bool IsContextOnly
+    {
+        get => _isContextOnly;
+        set
+        {
+            if (_isContextOnly == value) return;
+            _isContextOnly = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsContextOnly)));
+        }
+    }
 
     public bool IsExpanded
     {

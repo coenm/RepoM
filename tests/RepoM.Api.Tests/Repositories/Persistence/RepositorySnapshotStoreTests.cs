@@ -150,4 +150,34 @@ public class RepositorySnapshotStoreTests
         loaded.Should().HaveCount(2);
         loaded.Select(r => r.SafePath).Should().BeEquivalentTo("c:/r1", "c:/r2");
     }
+
+    [Fact]
+    public async Task SaveAsync_ThenLoadAsync_ShouldPreserveWorktreeParent()
+    {
+        var worktree = new RepositoryInfo
+        {
+            Path = @"c:\repos\feature",
+            SafePath = "c:/repos/feature",
+            Name = "feature",
+            WorktreePrimaryPath = @"c:\repos\main",
+        };
+
+        await _sut.SaveAsync([worktree], TestContext.Current.CancellationToken);
+        IReadOnlyList<RepositoryInfo> loaded = await _sut.LoadAsync(TestContext.Current.CancellationToken);
+
+        loaded.Should().ContainSingle();
+        loaded[0].WorktreePrimaryPath.Should().Be(@"c:\repos\main");
+    }
+
+    [Fact]
+    public async Task LoadAsync_ShouldAcceptSnapshotWithoutWorktreeParent()
+    {
+        _fileSystem.AddFile(FILE_PATH, new MockFileData(
+            "version: 1\nrepositories:\n- path: 'c:\\repos\\main'\n  safePath: 'c:/repos/main'\n  name: main\n"));
+
+        IReadOnlyList<RepositoryInfo> loaded = await _sut.LoadAsync(TestContext.Current.CancellationToken);
+
+        loaded.Should().ContainSingle();
+        loaded[0].WorktreePrimaryPath.Should().BeNull();
+    }
 }

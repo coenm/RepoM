@@ -39,6 +39,9 @@
     <system:String x:Key="WorktreePreviewExplorer">Openen in Verkenner</system:String>
     <system:String x:Key="WorktreePreviewGit">Git</system:String>
     <system:String x:Key="WorktreePreviewGoToPrimary">Ga naar hoofdrepo</system:String>
+    <system:String x:Key="WorktreeToggle">Worktrees uit- of inklappen</system:String>
+    <system:String x:Key="WorktreeShowAll">Alles</system:String>
+    <system:String x:Key="WorktreeShowAllHint">Toon alle worktrees in plaats van alleen overeenkomsten</system:String>
     <system:String x:Key="WorktreePreviewOtherWorktrees">Worktrees</system:String>
     <system:String x:Key="WorktreePreviewBranchInUse">{0} (in gebruik: {1})</system:String>
     <system:String x:Key="WorktreePreviewMenuNotice">Alleen preview - geen externe acties</system:String>

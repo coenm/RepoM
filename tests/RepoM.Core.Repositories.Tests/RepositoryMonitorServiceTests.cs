@@ -69,6 +69,163 @@ public class RepositoryMonitorServiceTests : IDisposable
         _sut.Store.Should().BeSameAs(_store);
     }
 
+    [Fact]
+    public async Task ScanAsync_ShouldPublishWorktreeFamilyAndRemoveFormerChildren()
+    {
+        var resolver = A.Fake<IRepositoryFamilyResolver>();
+        var primary = new RepositoryInfo { Path = @"C:\repos\primary", SafePath = "C:/repos/primary", Name = "primary" };
+        var child = new RepositoryInfo { Path = @"C:\repos\child", SafePath = "C:/repos/child", Name = "child" };
+        A.CallTo(() => resolver.IsEligible(A<string>._, A<IReadOnlyList<string>>._)).Returns(true);
+        A.CallTo(() => resolver.ResolveAsync(A<IReadOnlyList<RepositoryInfo>>._, A<CancellationToken>._))
+            .Returns([new RepositoryFamily(primary.Path, [child.Path])]);
+        A.CallTo(() => _scanner.Scan(A<IEnumerable<string>>._, A<CancellationToken>._))
+            .Returns(new[] { primary.Path, child.Path }.ToObservable());
+        A.CallTo(() => _reader.ReadAsync(primary.Path, A<CancellationToken>._)).Returns(primary);
+        A.CallTo(() => _reader.ReadAsync(child.Path, A<CancellationToken>._)).Returns(child);
+        using var sut = CreateWorktreeMonitor(resolver);
+
+        await sut.ScanAsync();
+
+        _store.Lookup(primary.SafePath).Value.WorktreePaths.Should().Equal(child.Path);
+        _store.Lookup(child.SafePath).Value.WorktreePrimaryPath.Should().Be(primary.Path);
+
+        A.CallTo(() => resolver.ResolveAsync(A<IReadOnlyList<RepositoryInfo>>._, A<CancellationToken>._))
+            .Returns([new RepositoryFamily(primary.Path, [])]);
+        A.CallTo(() => _scanner.Scan(A<IEnumerable<string>>._, A<CancellationToken>._))
+            .Returns(new[] { primary.Path }.ToObservable());
+        await sut.ScanAsync();
+
+        _store.Lookup(primary.SafePath).Value.WorktreePaths.Should().BeEmpty();
+        _store.Lookup(child.SafePath).HasValue.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ScanAsync_ShouldSwitchFamilyResolutionWithoutRecreatingMonitor()
+    {
+        var resolver = A.Fake<IRepositoryFamilyResolver>();
+        var primary = new RepositoryInfo { Path = @"C:\repos\primary", SafePath = "C:/repos/primary", Name = "primary" };
+        var child = new RepositoryInfo { Path = @"C:\repos\child", SafePath = "C:/repos/child", Name = "child" };
+        bool enabled = false;
+        A.CallTo(() => resolver.IsEligible(A<string>._, A<IReadOnlyList<string>>._)).Returns(true);
+        A.CallTo(() => resolver.ResolveAsync(A<IReadOnlyList<RepositoryInfo>>._, A<CancellationToken>._))
+            .Returns([new RepositoryFamily(primary.Path, [child.Path])]);
+        A.CallTo(() => _scanner.Scan(A<IEnumerable<string>>._, A<CancellationToken>._))
+            .ReturnsLazily(() => (enabled ? new[] { primary.Path, child.Path } : [primary.Path]).ToObservable());
+        A.CallTo(() => _reader.ReadAsync(primary.Path, A<CancellationToken>._)).Returns(primary);
+        A.CallTo(() => _reader.ReadAsync(child.Path, A<CancellationToken>._)).Returns(child);
+        using var sut = new RepositoryMonitorService(_scanner, _watcher, _reader, _store, _fileSystem,
+            () => [@"C:\repos"], _monitoringState, _monitoringState, _snapshotStore,
+            new RepositoryMonitorServiceConfiguration(TimeSpan.FromMilliseconds(10),
+                familyResolver: resolver, enableWorktreesProvider: () => enabled), _logger);
+
+        await sut.ScanAsync(TestContext.Current.CancellationToken);
+        _store.Items.Should().ContainSingle();
+        enabled = true;
+        await sut.ScanAsync(TestContext.Current.CancellationToken);
+        _store.Lookup(child.SafePath).Value.WorktreePrimaryPath.Should().Be(primary.Path);
+        enabled = false;
+        await sut.ScanAsync(TestContext.Current.CancellationToken);
+        A.CallTo(() => resolver.ResolveAsync(A<IReadOnlyList<RepositoryInfo>>._, A<CancellationToken>._))
+            .MustHaveHappenedOnceExactly();
+    }
+
+    [Fact]
+    public async Task ScanAsync_CancelledScanDoesNotReconcileCachedWorktrees()
+    {
+        var resolver = A.Fake<IRepositoryFamilyResolver>();
+        var child = new RepositoryInfo
+        {
+            Path = @"C:\repos\child", SafePath = "C:/repos/child", Name = "child",
+            WorktreePrimaryPath = @"C:\repos\primary",
+        };
+        _store.AddOrUpdate(child);
+        using var sut = CreateWorktreeMonitor(resolver);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        Func<Task> scan = () => sut.ScanAsync(cts.Token);
+
+        await scan.Should().ThrowAsync<OperationCanceledException>();
+        _store.Lookup(child.SafePath).HasValue.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task StartAsync_WhenDisabled_HidesCachedWorktreesAndClearsFamilyMetadata()
+    {
+        var parent = new RepositoryInfo
+        {
+            Path = @"C:\repos\primary", SafePath = "C:/repos/primary", Name = "primary",
+            WorktreePaths = [@"C:\repos\child"],
+        };
+        var child = new RepositoryInfo
+        {
+            Path = @"C:\repos\child", SafePath = "C:/repos/child", Name = "child",
+            WorktreePrimaryPath = parent.Path,
+        };
+        A.CallTo(() => _snapshotStore.LoadAsync(A<CancellationToken>._)).Returns([parent, child]);
+
+        await _sut.StartAsync();
+
+        _store.Items.Should().ContainSingle();
+        _store.Lookup(parent.SafePath).Value.WorktreePaths.Should().BeEmpty();
+        _store.Lookup(child.SafePath).HasValue.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task StartAsync_WhenDisabled_HidesLegacyCachedGitFileEntries()
+    {
+        var child = new RepositoryInfo { Path = @"C:\repos\child", SafePath = "C:/repos/child", Name = "child" };
+        A.CallTo(() => _snapshotStore.LoadAsync(A<CancellationToken>._)).Returns([child]);
+        A.CallTo(() => _fileSystem.Path.Combine(child.Path, ".git")).Returns(@"C:\repos\child\.git");
+        A.CallTo(() => _fileSystem.File.Exists(@"C:\repos\child\.git")).Returns(true);
+
+        await _sut.StartAsync();
+
+        _store.Items.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task StartAsync_WhenEnabled_HidesCachedChildWithIneligiblePrimary()
+    {
+        var resolver = A.Fake<IRepositoryFamilyResolver>();
+        var parent = new RepositoryInfo { Path = @"C:\outside\primary", SafePath = "C:/outside/primary", Name = "primary" };
+        var child = new RepositoryInfo
+        {
+            Path = @"C:\repos\child", SafePath = "C:/repos/child", Name = "child",
+            WorktreePrimaryPath = parent.Path,
+        };
+        A.CallTo(() => resolver.IsEligible(child.Path, A<IReadOnlyList<string>>._)).Returns(true);
+        A.CallTo(() => _snapshotStore.LoadAsync(A<CancellationToken>._)).Returns([parent, child]);
+        A.CallTo(() => _scanner.Scan(A<IEnumerable<string>>._, A<CancellationToken>._)).Returns(Observable.Never<string>());
+        using var sut = CreateWorktreeMonitor(resolver);
+
+        await sut.StartAsync();
+
+        _store.Items.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task WorktreeMetadataRemoval_DoesNotRemovePrimaryRepository()
+    {
+        var resolver = A.Fake<IRepositoryFamilyResolver>();
+        var parent = new RepositoryInfo { Path = @"C:\repos\primary", SafePath = "C:/repos/primary", Name = "primary" };
+        var changes = new Subject<RepositoryChangeEvent>();
+        A.CallTo(() => _watcher.Watch(A<IEnumerable<string>>._)).Returns(changes);
+        A.CallTo(() => _scanner.Scan(A<IEnumerable<string>>._, A<CancellationToken>._)).Returns(Observable.Never<string>());
+        using var sut = CreateWorktreeMonitor(resolver);
+        await sut.StartAsync();
+        _store.AddOrUpdate(parent);
+
+        changes.OnNext(new RepositoryChangeEvent(@"C:\repos\primary\.git\worktrees\feature\HEAD", RepositoryChangeType.Removed));
+
+        _store.Lookup(parent.SafePath).HasValue.Should().BeTrue();
+    }
+
+    private RepositoryMonitorService CreateWorktreeMonitor(IRepositoryFamilyResolver resolver) => new(
+        _scanner, _watcher, _reader, _store, _fileSystem, () => [@"C:\repos"],
+        _monitoringState, _monitoringState, _snapshotStore,
+        new RepositoryMonitorServiceConfiguration(TimeSpan.FromMilliseconds(10), true, resolver), _logger);
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -214,6 +371,25 @@ public class RepositoryMonitorServiceTests : IDisposable
 
         // Assert
         _store.Count.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(@"c:\repos\bare.git", "c:/repos/bare.git")]
+    [InlineData(@"c:\repos\.github\repo\.git\HEAD", "c:/repos/.github/repo")]
+    public async Task ScanAsync_ShouldPreserveRepositoryRootInDiscoveredStub(string path, string safePath)
+    {
+        var read = new TaskCompletionSource<RepositoryInfo?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        A.CallTo(() => _scanner.Scan(A<IEnumerable<string>>._, A<CancellationToken>._))
+            .Returns(Observable.Return(path));
+        A.CallTo(() => _reader.ReadAsync(path, A<CancellationToken>._)).Returns(read.Task);
+
+        var scan = _sut.ScanAsync(TestContext.Current.CancellationToken);
+
+        var stub = _store.Lookup(safePath);
+        stub.HasValue.Should().BeTrue();
+        stub.Value.Path.Replace('\\', '/').Should().Be(safePath);
+        read.SetResult(null);
+        await scan;
     }
 
     [Fact]

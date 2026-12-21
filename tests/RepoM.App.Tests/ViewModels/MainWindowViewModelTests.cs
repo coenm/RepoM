@@ -144,6 +144,8 @@ public class MainWindowViewModelTests
 
         public bool PruneOnFetch { get; set; }
 
+        public bool EnableWorktrees { get; set; }
+
         public void UpdateMenuSize(string resolution, MenuSize size)
         {
         }

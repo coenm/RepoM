@@ -33,13 +33,17 @@ namespace RepoM.ActionMenu.Core.ActionMenu.Context
             RegisterConstant("branches", Branches);
             RegisterConstant("has_local_changes", HasLocalChanges);
             RegisterConstant("is_bare", IsBare);
+            RegisterConstant("is_worktree", IsWorktree);
             RegisterConstant("linux_path", LinuxPath);
             RegisterConstant("local_branches", LocalBranches);
             RegisterConstant("location", Location);
             RegisterConstant("name", Name);
             RegisterConstant("path", Path);
             RegisterConstant("remotes", Remotes);
+            RegisterConstant("root", Root);
             RegisterConstant("windows_path", WindowsPath);
+            RegisterConstant("worktree_count", WorktreeCount);
+            RegisterConstant("worktrees", Worktrees);
         }
     }
 }

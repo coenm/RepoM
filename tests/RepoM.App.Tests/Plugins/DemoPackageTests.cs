@@ -61,6 +61,23 @@ public class DemoPackageTests
         }
     }
 
+    [Fact]
+    public async Task DemoProfile_ShouldEnableWorktrees_AndKeepOtherSettings()
+    {
+        var files = new MockFileSystem();
+        var paths = new AppDataPathProvider(new AppDataPathConfig { AppSettingsPath = @"C:\DemoSettings", }, files);
+        files.AddFile(files.Path.Combine(paths.AppDataPath, "appsettings.json"), new MockFileData("""{ "Theme": 1 }"""));
+
+        await DemoProfile.PrepareAsync(files, paths);
+
+        var settings = new FileAppSettingsService(paths, files, NullLogger.Instance);
+        settings.EnableWorktrees.Should().BeTrue();
+        settings.Theme.Should().Be(AppTheme.Light);
+        settings.EnableWorktrees = false;
+        await DemoProfile.PrepareAsync(files, paths);
+        new FileAppSettingsService(paths, files, NullLogger.Instance).EnableWorktrees.Should().BeFalse();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -99,15 +116,21 @@ public class DemoPackageTests
         module.Should().BeSameAs(monitor);
         await module.StartAsync();
         var initial = store.Items.OrderBy(repository => repository.Name).ToArray();
-        initial.Should().HaveCount(5);
+        initial.Should().HaveCount(7);
         initial.Should().Contain(repository => !repository.WasFound);
         initial.Should().Contain(repository => repository.HasLocalChanges && repository.IsBehind);
         var primary = initial.Single(repository => repository.Name == "RepoM");
+        primary.WorktreePaths.Should().Equal(
+            @"C:\RepoM-Demo\RepoM-worktrees\feature-api",
+            @"C:\RepoM-Demo\RepoM-worktrees\fix-cache");
+        initial.Where(repository => repository.WorktreePrimaryPath == primary.Path)
+            .Select(repository => repository.Name)
+            .Should().BeEquivalentTo("RepoM - feature/api", "RepoM - fix/cache");
 
         monitor.RemoveStaleRepositories();
         await monitor.RefreshAllAsync(TestContext.Current.CancellationToken);
         (await monitor.RefreshRepositoryAsync(primary.Path, TestContext.Current.CancellationToken)).Should().BeSameAs(primary);
-        store.Count.Should().Be(5);
+        store.Count.Should().Be(7);
         monitor.DeactivateMonitoring(primary.SafePath);
         container.GetInstance<IRepositoryMonitoringService>().IsMonitored(primary.SafePath).Should().BeFalse();
         monitor.ActivateMonitoring(primary.SafePath);

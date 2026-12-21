@@ -39,6 +39,9 @@
     <system:String x:Key="WorktreePreviewExplorer">Open in Explorer</system:String>
     <system:String x:Key="WorktreePreviewGit">Git</system:String>
     <system:String x:Key="WorktreePreviewGoToPrimary">Go to primary repository</system:String>
+    <system:String x:Key="WorktreeToggle">Expand or collapse worktrees</system:String>
+    <system:String x:Key="WorktreeShowAll">All</system:String>
+    <system:String x:Key="WorktreeShowAllHint">Show all worktrees instead of only matches</system:String>
     <system:String x:Key="WorktreePreviewOtherWorktrees">Worktrees</system:String>
     <system:String x:Key="WorktreePreviewBranchInUse">{0} (in use: {1})</system:String>
     <system:String x:Key="WorktreePreviewMenuNotice">Preview only - no external actions</system:String>

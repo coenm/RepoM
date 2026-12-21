@@ -20,10 +20,40 @@ public class FileAppSettingsServiceTests
 
         settings.Theme.Should().Be(AppTheme.Dark);
         settings.EnableAnimations.Should().BeTrue();
+        settings.EnableWorktrees.Should().BeFalse();
         settings.ContextMenuLoadingIndicatorDelayMilliseconds.Should().Be(500);
         settings.SortKey.Should().Be("existing");
         settings.PruneOnFetch.Should().BeTrue();
         settings.GitExecutablePath.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void EnableWorktrees_ShouldBeReadAndPreservedWhenSavingOtherSettings()
+    {
+        var files = new MockFileSystem();
+        files.AddFile(@"C:\Settings\appsettings.json", new MockFileData("""{"EnableWorktrees":true}"""));
+        var settings = Create(files);
+
+        settings.EnableWorktrees.Should().BeTrue();
+        settings.SortKey = "existing";
+
+        Create(files).EnableWorktrees.Should().BeTrue();
+    }
+
+    [Fact]
+    public void EnableWorktrees_ShouldApplyAndPersistBothChoices()
+    {
+        var files = new MockFileSystem();
+        var settings = Create(files);
+        int changes = 0;
+        settings.RegisterInvalidationHandler(() => changes++);
+
+        settings.EnableWorktrees = true;
+        Create(files).EnableWorktrees.Should().BeTrue();
+        settings.EnableWorktrees = false;
+        Create(files).EnableWorktrees.Should().BeFalse();
+        settings.EnableWorktrees = false;
+        changes.Should().Be(2);
     }
 
     [Fact]

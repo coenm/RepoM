@@ -11,6 +11,11 @@ The search box is good for ad-hoc filtering. Quick filters are useful when you w
 
 ### Repository interface
 
+The hamburger menu's **Appearance → Worktrees** toggle enables or disables worktree
+discovery and grouped display immediately, without restarting RepoM. Changing it
+rescans the configured roots and saves the choice in the current profile.
+When disabled, linked worktrees are hidden from the repository list.
+
 The regular RepoM window now uses the card layout from the worktree preview with real
 repositories, branches, status and tags. Focusing a control within a repository card
 also selects that repository, removing selection from the previous card.
@@ -41,6 +46,13 @@ state. The favorite star stays gold, and the Active filter keeps its blue-green
 border and triangle. Both themes use matching palettes.
 Repository lists use a narrow rounded scrollbar thumb without arrow buttons; its
 muted blue-gray color brightens on hover and adapts to the selected theme.
+Scrolling advances by whole repository cards, keeping the top card fully visible.
+When the top card is a worktree whose primary repository has scrolled out of view,
+a compact header above the list shows the primary repository's name and favorite
+star. Click or right-click the header for that repository's context menu; the star
+toggles its favorite without changing the scroll position.
+While dragging the scrollbar, this header stays unchanged so the viewport does not
+resize under the pointer. It updates to the current repository when dragging ends.
 Hover/menu preparation automatically enables monitoring for repositories without an
 explicit choice. Manually disabling monitoring prevents that automatic activation
 until it is explicitly enabled again. This choice lasts for the current application session.
@@ -225,6 +237,32 @@ By default, the search box uses the currently selected query parser.
 The default parser is intentionally simple and is mainly suited for free-text matching on repository names and tags. If you need field-based queries such as `tag:work` or `is:favorite`, select a more capable parser such as the Lucene query parser.
 
 The current search text is always combined with the active quick filters. In practice this means that the visible repository list must match both the search box and the enabled quick filters.
+
+### Git worktrees
+
+Worktree discovery is opt-in. Set `"EnableWorktrees": true` in
+`%APPDATA%\RepoM\appsettings.json` (or the configured application-data
+directory) and restart RepoM. Both the primary repository and linked checkout
+must be in configured scan roots and must not be ignored. Bare primaries are
+supported. Submodules and repositories with a separate Git directory remain
+independent repositories; their internal Git directories are not displayed as
+primary worktrees. Cached relationships are loaded at startup.
+
+Worktrees appear indented beneath their primary. The worktree-count button
+expands or collapses the family independently of repository details. A matching
+worktree keeps its primary visible. While filtering, **All** shows the family's
+eligible worktrees even when they do not match the active filters; clearing
+filters restores the previous expansion state. Context menus offer navigation
+to the primary and other worktrees.
+
+With a field-aware parser such as Lucene, `is:worktree` matches linked checkouts
+and `has:worktrees` matches families with linked worktrees, including their
+children. Free-text searches continue to match names and tags.
+
+Action-menu scripts can use `repository.is_worktree`, `repository.root.path`,
+`repository.worktree_count`, and `repository.worktrees`. Each item in
+`repository.worktrees` has `name` and `path` and can be used with `foreach@1`.
+`repository.path` remains the selected checkout.
 
 ## Quick filters
 

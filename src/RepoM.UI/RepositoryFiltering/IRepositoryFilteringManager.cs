@@ -20,6 +20,8 @@ public interface IRepositoryFilteringManager
 
     string SelectedFilterKey { get; }
 
+    bool HasConfiguredFilter { get; }
+
     bool SetQueryParser(string key);
 
     bool SetFilter(string key);

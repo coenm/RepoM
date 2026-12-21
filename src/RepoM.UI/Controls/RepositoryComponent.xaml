@@ -17,15 +17,58 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+        <Style x:Key="RepositoryTitleRun" TargetType="Run">
+            <Setter Property="FontSize" Value="17" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource PreviewAccent}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsWorktree}" Value="True">
+                    <Setter Property="FontSize" Value="15" />
+                    <Setter Property="Foreground" Value="{DynamicResource PreviewWorktreeTitle}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="RepositoryTitleText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="17" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource PreviewAccent}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsWorktree}" Value="True">
+                    <Setter Property="FontSize" Value="15" />
+                    <Setter Property="Foreground" Value="{DynamicResource PreviewWorktreeTitle}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
     </UserControl.Resources>
-    <Border Background="Transparent" ToolTip="{Binding Path}"
+    <Border ToolTip="{Binding Path}"
             MouseEnter="Root_MouseEnter" MouseLeave="Root_MouseLeave">
+        <Border.Style>
+            <Style TargetType="Border">
+                <Setter Property="Background" Value="Transparent" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsContextOnly}" Value="True">
+                        <Setter Property="Opacity" Value="0.7" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </Border.Style>
         <Grid>
-        <Border Padding="10,12">
+        <Border>
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Padding" Value="10,12" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsWorktree}" Value="True">
+                            <Setter Property="Padding" Value="10,8" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="28" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="30" />
             </Grid.ColumnDefinitions>
             <Button x:Name="DisplayModeButton" Style="{DynamicResource IconButton}"
@@ -65,15 +108,14 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="EntryName" Text="{Binding Name}" FontSize="17" FontWeight="SemiBold"
-                               Foreground="{DynamicResource PreviewAccent}" VerticalAlignment="Center"
+                    <TextBlock x:Name="EntryName" Text="{Binding Name}" Style="{StaticResource RepositoryTitleText}"
+                               VerticalAlignment="Center"
                                Visibility="{Binding IsExpanded, Converter={StaticResource RepositoryVisibility}}"
                                TextTrimming="CharacterEllipsis" />
                     <TextBlock x:Name="CompactHeading" VerticalAlignment="Center" Margin="0,0,8,0"
                                Style="{StaticResource CompactOnly}" TextTrimming="CharacterEllipsis"
                                Foreground="{DynamicResource PreviewSecondaryForeground}">
-                        <Run Text="{Binding Name, Mode=OneWay}" FontSize="17" FontWeight="SemiBold"
-                             Foreground="{DynamicResource PreviewAccent}" /><Run x:Name="CompactBranch" ToolTip="{Binding CurrentBranch}">
+                        <Run Text="{Binding Name, Mode=OneWay}" Style="{StaticResource RepositoryTitleRun}" /><Run x:Name="CompactBranch" ToolTip="{Binding CurrentBranch}">
                             <Run.Style>
                                 <Style TargetType="Run">
                                     <Setter Property="Text" Value="{Binding CurrentBranch, Mode=OneWay, StringFormat='   {0}'}" />
@@ -148,7 +190,49 @@
                     </ItemsControl>
                 </StackPanel>
             </StackPanel>
-            <ToggleButton x:Name="FavoriteButton" Grid.Column="2" VerticalAlignment="Top"
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding HasWorktrees}" Value="True" />
+                                    <Condition Binding="{Binding DataContext.EnableWorktrees, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Visibility" Value="Visible" />
+                            </MultiDataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
+                <ToggleButton x:Name="ShowAllWorktreesButton" IsChecked="{Binding ShowAllWorktrees, Mode=OneWay}" Click="ShowAllWorktrees_Click"
+                              Content="{DynamicResource WorktreeShowAll}" ToolTip="{DynamicResource WorktreeShowAllHint}"
+                              Style="{DynamicResource WorktreeFilterToggle}"
+                              AutomationProperties.Name="{DynamicResource WorktreeShowAllHint}"
+                              Visibility="{Binding IsFamilyFiltering, Converter={StaticResource RepositoryVisibility}}" />
+                <Button x:Name="WorktreesButton" Style="{DynamicResource IconButton}" Click="Worktrees_Click"
+                        ToolTip="{DynamicResource WorktreeToggle}" AutomationProperties.Name="{DynamicResource WorktreeToggle}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock>
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="&#x25B6;" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding AreWorktreesExpanded}" Value="True">
+                                            <Setter Property="Text" Value="&#x25BC;" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsFamilyFiltering}" Value="True">
+                                            <Setter Property="Text" Value="&#x25BC;" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="{Binding WorktreeCount}" Margin="4,0,0,0" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+            <ToggleButton x:Name="FavoriteButton" Grid.Column="3" VerticalAlignment="Top"
                           Style="{DynamicResource RepositoryFavoriteButton}"
                           IsChecked="{Binding IsFavorite, Mode=OneWay}" Click="FavoriteToggle_Click"
                           ToolTip="{DynamicResource RepositoryToggleFavorite}"

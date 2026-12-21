@@ -53,7 +53,19 @@ public partial class ProcessExecutingGitCommander : IGitCommander
     /// <summary>
     /// Runs a read-only Git command, preserving raw output (including NUL delimiters).
     /// </summary>
-    public async Task<string> CommandAsync(string workingDirectory, CancellationToken cancellationToken, params string[] command)
+    public Task<string> CommandAsync(string workingDirectory, CancellationToken cancellationToken, params string[] command)
+    {
+        return ExecuteAsync(workingDirectory, null, cancellationToken, command);
+    }
+
+    public Task<string> CommandInGitDirectoryAsync(string gitDirectory, CancellationToken cancellationToken, params string[] command)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(gitDirectory);
+        var fullPath = Path.GetFullPath(gitDirectory);
+        return ExecuteAsync(fullPath, fullPath, cancellationToken, command);
+    }
+
+    private async Task<string> ExecuteAsync(string workingDirectory, string? gitDirectory, CancellationToken cancellationToken, string[] command)
     {
         cancellationToken.ThrowIfCancellationRequested();
         AssertValidCommand(command);
@@ -68,6 +80,11 @@ public partial class ProcessExecutingGitCommander : IGitCommander
             StandardOutputEncoding = _encoding,
             StandardErrorEncoding = _encoding,
         };
+        if (gitDirectory != null)
+        {
+            startInfo.ArgumentList.Add("--git-dir=" + gitDirectory);
+        }
+
         foreach (var argument in command)
         {
             startInfo.ArgumentList.Add(argument);

@@ -20,6 +20,7 @@ public sealed class GitRepositoryScanner : IRepositoryScanner
     private readonly IPathSkipper? _pathSkipper;
     private readonly BehaviorSubject<bool> _isScanning = new(false);
     private readonly int _degreeOfParallelism;
+    private readonly GitRepositoryScannerSettings _settings;
     private int _activeScanCount;
     private bool _disposed;
 
@@ -29,6 +30,7 @@ public sealed class GitRepositoryScanner : IRepositoryScanner
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         ArgumentNullException.ThrowIfNull(settings);
         _degreeOfParallelism = settings.DegreeOfParallelism;
+        _settings = settings;
         _pathSkipper = pathSkipper;
     }
 
@@ -193,6 +195,7 @@ public sealed class GitRepositoryScanner : IRepositoryScanner
 
         // Wait for reader to drain
         await readerTask.ConfigureAwait(false);
+        await Task.WhenAll(workers).ConfigureAwait(false);
     }
 
     private void ProcessDirectory(string current, ConcurrentQueue<string> workQueue, ChannelWriter<string> writer, CancellationToken ct)
@@ -201,19 +204,31 @@ public sealed class GitRepositoryScanner : IRepositoryScanner
 
         if (IsGitRepository(current))
         {
-            var headPath = _fileSystem.Path.Combine(current, ".git", "logs", "HEAD");
-            if (_fileSystem.File.Exists(headPath))
+            var gitPath = _fileSystem.Path.Combine(current, ".git");
+            if (_settings.IncludeWorktreeCandidates && _fileSystem.File.Exists(gitPath))
             {
-                writer.TryWrite(headPath);
+                writer.TryWrite(current);
             }
             else
             {
-                var gitHeadPath = _fileSystem.Path.Combine(current, ".git", "HEAD");
-                if (_fileSystem.File.Exists(gitHeadPath))
+                var headPath = _fileSystem.Path.Combine(gitPath, "logs", "HEAD");
+                if (_fileSystem.File.Exists(headPath))
                 {
-                    writer.TryWrite(gitHeadPath);
+                    writer.TryWrite(headPath);
+                }
+                else
+                {
+                    var gitHeadPath = _fileSystem.Path.Combine(gitPath, "HEAD");
+                    if (_fileSystem.File.Exists(gitHeadPath))
+                    {
+                        writer.TryWrite(gitHeadPath);
+                    }
                 }
             }
+        }
+        else if (_settings.IncludeWorktreeCandidates && IsBareRepositoryCandidate(current))
+        {
+            writer.TryWrite(current);
         }
 
         string[] subdirectories;
@@ -252,6 +267,14 @@ public sealed class GitRepositoryScanner : IRepositoryScanner
     {
         var gitDir = _fileSystem.Path.Combine(path, ".git");
         return _fileSystem.Directory.Exists(gitDir) || _fileSystem.File.Exists(gitDir);
+    }
+
+    private bool IsBareRepositoryCandidate(string path)
+    {
+        return _fileSystem.File.Exists(_fileSystem.Path.Combine(path, "HEAD"))
+            && _fileSystem.File.Exists(_fileSystem.Path.Combine(path, "config"))
+            && _fileSystem.Directory.Exists(_fileSystem.Path.Combine(path, "objects"))
+            && _fileSystem.Directory.Exists(_fileSystem.Path.Combine(path, "refs"));
     }
 
     private static bool ShouldSkipDirectory(string dirName)

@@ -190,6 +190,21 @@ public class RepositoryInfoTests
     }
 
     [Fact]
+    public void Equals_ShouldDetectWorktreeParentChanges()
+    {
+        var original = CreateDefault();
+        var updated = new RepositoryInfo
+        {
+            Path = original.Path,
+            SafePath = original.SafePath,
+            Name = original.Name,
+            WorktreePrimaryPath = @"c:\repos\main",
+        };
+
+        original.Equals(updated).Should().BeFalse();
+    }
+
+    [Fact]
     public void Remotes_ShouldDefaultToEmptyList()
     {
         var sut = CreateDefault();

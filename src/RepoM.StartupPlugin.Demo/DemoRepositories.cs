@@ -12,7 +12,12 @@ internal static class DemoRepositories
     internal static IReadOnlyList<RepositoryInfo> Create()
     {
         return [
-            CreateRepository("RepoM", "feature/demo", ["desktop", "C#", ], ahead: 2, behind: 1, modified: 3),
+            CreateRepository("RepoM", "feature/demo", ["desktop", "C#", ], ahead: 2, behind: 1, modified: 3,
+                worktreePaths: [@"C:\RepoM-Demo\RepoM-worktrees\feature-api", @"C:\RepoM-Demo\RepoM-worktrees\fix-cache", ]),
+            CreateRepository("RepoM - feature/api", "feature/api", ["desktop", "C#", ], ahead: 1, modified: 1,
+                path: @"C:\RepoM-Demo\RepoM-worktrees\feature-api", worktreePrimaryPath: @"C:\RepoM-Demo\RepoM"),
+            CreateRepository("RepoM - fix/cache", "fix/cache", ["desktop", ], behind: 1,
+                path: @"C:\RepoM-Demo\RepoM-worktrees\fix-cache", worktreePrimaryPath: @"C:\RepoM-Demo\RepoM"),
             CreateRepository("Documentation", "docs/screenshots", ["documentation", ], behind: 3),
             CreateRepository("WebShop", "main", ["web", "services", ]),
             CreateRepository("Experiments", "feature/new-idea", ["personal", ], upstream: false, modified: 1),
@@ -30,20 +35,24 @@ internal static class DemoRepositories
     }
 
     private static RepositoryInfo CreateRepository(string name, string branch, string[] tags,
-        int ahead = 0, int behind = 0, int modified = 0, bool upstream = true)
+        int ahead = 0, int behind = 0, int modified = 0, bool upstream = true, string? path = null,
+        string? worktreePrimaryPath = null, string[]? worktreePaths = null)
     {
+        path ??= $@"C:\RepoM-Demo\{name}";
         return new RepositoryInfo
         {
             Name = name,
-            Path = $@"C:\RepoM-Demo\{name}",
-            SafePath = $"C:/RepoM-Demo/{name}",
-            WindowsPath = $@"C:\RepoM-Demo\{name}",
-            LinuxPath = $"C:/RepoM-Demo/{name}",
+            Path = path,
+            SafePath = path.Replace('\\', '/'),
+            WindowsPath = path,
+            LinuxPath = path.Replace('\\', '/'),
             CurrentBranch = branch,
             CurrentBranchHasUpstream = upstream,
             Branches = branch == "main" ? ["main", "develop", ] : ["main", branch, ],
             LocalBranches = branch == "main" ? ["main", "develop", ] : ["main", branch, ],
             Tags = tags,
+            WorktreePrimaryPath = worktreePrimaryPath,
+            WorktreePaths = worktreePaths ?? [],
             AheadBy = ahead,
             BehindBy = behind,
             LocalModified = modified,

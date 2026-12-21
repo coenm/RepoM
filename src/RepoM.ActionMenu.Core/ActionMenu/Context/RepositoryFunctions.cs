@@ -2,6 +2,7 @@ namespace RepoM.ActionMenu.Core.ActionMenu.Context;
 
 using System;
 using System.Collections;
+using System.Linq;
 using RepoM.ActionMenu.Core.Model;
 using RepoM.ActionMenu.Interface.Attributes;
 using RepoM.Core.Plugin.Repository;
@@ -45,6 +46,22 @@ internal partial class RepositoryFunctions : ScribanModuleWithFunctions
     /// </example>
     [ActionMenuContextMember("is_bare")]
     public bool IsBare => _repository.IsBare;
+
+    /// <summary>Gets whether the selected checkout is a linked worktree.</summary>
+    [ActionMenuContextMember("is_worktree")]
+    public bool IsWorktree => _repository.IsWorktree;
+
+    /// <summary>Gets the primary repository of the selected checkout.</summary>
+    [ActionMenuContextMember("root")]
+    public WorktreeReference Root => new(_repository.WorktreeRootPath);
+
+    /// <summary>Gets the eligible linked worktrees in the repository family.</summary>
+    [ActionMenuContextMember("worktrees")]
+    public IEnumerable Worktrees => _repository.WorktreePaths.Select(path => new WorktreeReference(path)).ToArray();
+
+    /// <summary>Gets the number of eligible linked worktrees.</summary>
+    [ActionMenuContextMember("worktree_count")]
+    public int WorktreeCount => _repository.WorktreePaths.Count;
     
     /// <summary>
     /// Gets the path of the repository. The path is windows or linux based (depending on the running OS) and does NOT end with a (back)slash.
@@ -119,4 +136,9 @@ internal partial class RepositoryFunctions : ScribanModuleWithFunctions
     /// </example>
     [ActionMenuContextMember("has_local_changes")]
     public bool HasLocalChanges => _repository.HasLocalChanges;
+}
+
+public sealed record WorktreeReference(string Path)
+{
+    public string Name => System.IO.Path.GetFileName(System.IO.Path.TrimEndingDirectorySeparator(Path));
 }

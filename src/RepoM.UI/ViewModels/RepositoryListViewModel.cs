@@ -51,6 +51,10 @@ public sealed class RepositoryListViewModel : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    public event EventHandler? FamilyVisibilityChanged;
+
+    internal void NotifyFamilyVisibilityChanged() => FamilyVisibilityChanged?.Invoke(this, EventArgs.Empty);
+
     public IEnumerable? ItemsSource
     {
         get => _itemsSource;
@@ -86,9 +90,10 @@ public sealed class RepositoryListViewModel : INotifyPropertyChanged
     // Configurable via app settings; how long the mouse must hover before the menu is prefetched.
     public TimeSpan MenuPrefetchHoverDelay { get; set; } = TimeSpan.Zero;
 
-    internal Task<IReadOnlyList<IRepositoryMenuEntryViewModel>> CreateContextMenuEntriesAsync(CancellationToken cancellationToken)
+    internal Task<IReadOnlyList<IRepositoryMenuEntryViewModel>> CreateContextMenuEntriesAsync(CancellationToken cancellationToken,
+        RepositoryViewModel? repository = null)
     {
-        if (SelectedRepository is not RepositoryViewModel selectedRepository)
+        if ((repository ?? SelectedRepository) is not RepositoryViewModel selectedRepository)
         {
             return Task.FromResult<IReadOnlyList<IRepositoryMenuEntryViewModel>>([]);
         }

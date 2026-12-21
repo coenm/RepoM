@@ -6,6 +6,7 @@ This is the default configuration.
 {
   "Theme": "Dark",
   "EnableAnimations": true,
+  "EnableWorktrees": false,
   "SortKey": "",
   "SelectedQueryParser": "",
   "SelectedFilter": "",

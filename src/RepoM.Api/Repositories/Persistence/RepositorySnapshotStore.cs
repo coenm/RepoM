@@ -111,6 +111,8 @@ public sealed class RepositorySnapshotStore : IRepositorySnapshotStore
             LinuxPath = info.LinuxPath,
             Location = info.Location,
             IsBare = info.IsBare,
+            WorktreePrimaryPath = info.WorktreePrimaryPath,
+            WorktreePaths = info.WorktreePaths,
             CurrentBranch = info.CurrentBranch,
             CurrentBranchHasUpstream = info.CurrentBranchHasUpstream,
             CurrentBranchIsDetached = info.CurrentBranchIsDetached,
@@ -151,6 +153,8 @@ public sealed class RepositorySnapshotStore : IRepositorySnapshotStore
             LinuxPath = dto.LinuxPath,
             Location = dto.Location,
             IsBare = dto.IsBare,
+            WorktreePrimaryPath = dto.WorktreePrimaryPath,
+            WorktreePaths = dto.WorktreePaths,
             CurrentBranch = dto.CurrentBranch,
             CurrentBranchHasUpstream = dto.CurrentBranchHasUpstream,
             CurrentBranchIsDetached = dto.CurrentBranchIsDetached,
@@ -201,6 +205,10 @@ public sealed class RepositorySnapshotStore : IRepositorySnapshotStore
         public string Location { get; set; } = string.Empty;
 
         public bool IsBare { get; set; }
+
+        public string? WorktreePrimaryPath { get; set; }
+
+        public string[] WorktreePaths { get; set; } = [];
 
         public string CurrentBranch { get; set; } = string.Empty;
 

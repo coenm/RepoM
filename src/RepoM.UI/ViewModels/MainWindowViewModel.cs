@@ -129,6 +129,21 @@ public class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
+    public bool EnableWorktrees
+    {
+        get => _appSettingsService.EnableWorktrees;
+        set
+        {
+            if (EnableWorktrees == value)
+            {
+                return;
+            }
+
+            _appSettingsService.EnableWorktrees = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EnableWorktrees)));
+        }
+    }
+
     public bool AutoFetchOff
     {
         get => AutoFetchMode == AutoFetchMode.Off;

@@ -267,6 +267,7 @@
                                             <controls:AcrylicMenuItem x:Name="ThemeSystemMenuItem" Header="{DynamicResource WorktreePreviewThemeSystem}" IsCheckable="True" IsChecked="{Binding ThemeSystem}" />
                                         </controls:AcrylicMenuItem>
                                         <controls:AcrylicMenuItem x:Name="AnimationsMenuItem" Header="{DynamicResource WorktreePreviewAnimations}" IsCheckable="True" IsChecked="{Binding EnableAnimations}" />
+                                        <controls:AcrylicMenuItem x:Name="WorktreesMenuItem" Header="{DynamicResource WorktreePreviewOtherWorktrees}" IsCheckable="True" IsChecked="{Binding EnableWorktrees, Mode=TwoWay}" />
                                     </controls:AcrylicMenuItem>
 
                                     <controls:AcrylicMenuItem Header="{DynamicResource AutoFetch}" x:Name="AutoFetchMenuItem" >
