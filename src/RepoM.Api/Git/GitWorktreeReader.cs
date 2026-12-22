@@ -23,83 +23,24 @@ internal sealed class GitWorktreeReader
                 repositoryPath, cancellationToken, "worktree", "list", "--porcelain", "-z").ConfigureAwait(false)
             : await _gitCommander.CommandAsync(
                 repositoryPath, cancellationToken, "worktree", "list", "--porcelain", "-z").ConfigureAwait(false);
+        ArgumentNullException.ThrowIfNull(output);
         return Parse(output, cancellationToken);
     }
 
-    public Task<string> ReadRepositoryPathsAsync(string repositoryPath, CancellationToken cancellationToken) =>
-        _gitCommander.CommandAsync(repositoryPath, cancellationToken,
-            "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel");
-
-    internal static IReadOnlyList<GitWorktree> Parse(string output, CancellationToken cancellationToken)
+    public Task<string> ReadRepositoryPathsAsync(string repositoryPath, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(output);
+        return _gitCommander.CommandAsync(repositoryPath, cancellationToken,
+            "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel");
+    }
+
+    internal static IReadOnlyList<GitWorktree> Parse(ReadOnlySpan<char> output, CancellationToken cancellationToken)
+    {
         var worktrees = new List<GitWorktree>();
         var position = 0;
         while (position < output.Length)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var pathRecord = ReadRecord(output, ref position);
-            if (!pathRecord.StartsWith("worktree ", StringComparison.Ordinal) || pathRecord.Length == 9)
-            {
-                throw new CliCommandException("Invalid Git worktree path record.");
-            }
-
-            var path = pathRecord[9..];
-            string? branch = null;
-            var isBare = false;
-            var isDetached = false;
-            var isLocked = false;
-            var isPrunable = false;
-            var terminated = false;
-
-            while (position < output.Length)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var record = ReadRecord(output, ref position);
-                if (record.Length == 0)
-                {
-                    terminated = true;
-                    break;
-                }
-
-                if (record.StartsWith("worktree ", StringComparison.Ordinal))
-                {
-                    throw new CliCommandException("Missing Git worktree record separator.");
-                }
-
-                if (record.StartsWith("branch ", StringComparison.Ordinal))
-                {
-                    if (branch != null || record.Length == 7)
-                    {
-                        throw new CliCommandException("Invalid Git worktree branch record.");
-                    }
-
-                    branch = record[7..];
-                }
-                else if (record == "bare")
-                {
-                    isBare = true;
-                }
-                else if (record == "detached")
-                {
-                    isDetached = true;
-                }
-                else if (record == "locked" || record.StartsWith("locked ", StringComparison.Ordinal))
-                {
-                    isLocked = true;
-                }
-                else if (record == "prunable" || record.StartsWith("prunable ", StringComparison.Ordinal))
-                {
-                    isPrunable = true;
-                }
-            }
-
-            if (!terminated)
-            {
-                throw new CliCommandException("Incomplete Git worktree list output.");
-            }
-
-            worktrees.Add(new GitWorktree(path, branch, worktrees.Count == 0, isBare, isDetached, isLocked, isPrunable));
+            worktrees.Add(ParseWorktree(output, ref position, worktrees.Count == 0, cancellationToken));
         }
 
         if (worktrees.Count == 0)
@@ -110,16 +51,76 @@ internal sealed class GitWorktreeReader
         return worktrees;
     }
 
-    private static string ReadRecord(string output, ref int position)
+    private static GitWorktree ParseWorktree(ReadOnlySpan<char> output, ref int position, bool isPrimary, CancellationToken cancellationToken)
     {
-        var end = output.IndexOf('\0', position);
+        ReadOnlySpan<char> pathRecord = ReadRecord(output, ref position);
+        if (!pathRecord.StartsWith("worktree ", StringComparison.Ordinal) || pathRecord.Length == 9)
+        {
+            throw new CliCommandException("Invalid Git worktree path record.");
+        }
+
+        var path = pathRecord[9..].ToString();
+        string? branch = null;
+        var isBare = false;
+        var isDetached = false;
+        var isLocked = false;
+        var isPrunable = false;
+
+       
+        while (position < output.Length)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ReadOnlySpan<char> record = ReadRecord(output, ref position);
+            if (record.Length == 0)
+            {
+                return new GitWorktree(path, branch, isPrimary, isBare, isDetached, isLocked, isPrunable);
+            }
+
+            if (record.StartsWith("worktree ", StringComparison.Ordinal))
+            {
+                throw new CliCommandException("Missing Git worktree record separator.");
+            }
+
+            if (record.StartsWith("branch ", StringComparison.Ordinal))
+            {
+                if (branch != null || record.Length == 7)
+                {
+                    throw new CliCommandException("Invalid Git worktree branch record.");
+                }
+
+                branch = record[7..].ToString();
+            }
+            else if (record is "bare")
+            {
+                isBare = true;
+            }
+            else if (record is "detached")
+            {
+                isDetached = true;
+            }
+            else if (record is "locked" || record.StartsWith("locked ", StringComparison.Ordinal))
+            {
+                isLocked = true;
+            }
+            else if (record is "prunable" || record.StartsWith("prunable ", StringComparison.Ordinal))
+            {
+                isPrunable = true;
+            }
+        }
+
+        throw new CliCommandException("Incomplete Git worktree list output.");
+    }
+
+    private static ReadOnlySpan<char> ReadRecord(ReadOnlySpan<char> output, ref int position)
+    {
+        var end = output[position..].IndexOf('\0');
         if (end < 0)
         {
             throw new CliCommandException("Invalid NUL-delimited Git worktree list output.");
         }
 
-        var record = output[position..end];
-        position = end + 1;
+        var record = output.Slice(position, end);
+        position += end + 1;
         return record;
     }
 }

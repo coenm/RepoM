@@ -116,7 +116,7 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
             var familyRescanSubscription = _familyRescans
                 .Throttle(TimeSpan.FromSeconds(1))
                 .Where(_ => _configuration.EnableWorktrees)
-                .Select(_ => Observable.FromAsync(token => ScanAsync(token))
+                .Select(_ => Observable.FromAsync(ScanAsync)
                     .Catch<Unit, Exception>(ex =>
                     {
                         _logger.LogError(ex, "Error rescanning worktree families");
@@ -447,7 +447,7 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
             .SelectMany(batch => batch);
     }
 
-    private IReadOnlyList<RepositoryInfo> FilterSnapshot(IReadOnlyList<RepositoryInfo> snapshot)
+    private RepositoryInfo[] FilterSnapshot(IReadOnlyList<RepositoryInfo> snapshot)
     {
         if (!_configuration.EnableWorktrees)
         {
@@ -587,11 +587,13 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
         }
 
         var existing = _store.Lookup(repository.SafePath);
-        if (existing.HasValue)
+        if (!existing.HasValue)
         {
-            repository.WorktreePrimaryPath = existing.Value.WorktreePrimaryPath;
-            repository.WorktreePaths = existing.Value.WorktreePaths;
+            return;
         }
+
+        repository.WorktreePrimaryPath = existing.Value.WorktreePrimaryPath;
+        repository.WorktreePaths = existing.Value.WorktreePaths;
     }
 
     /// <summary>

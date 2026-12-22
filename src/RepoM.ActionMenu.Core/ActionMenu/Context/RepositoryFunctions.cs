@@ -18,6 +18,7 @@ internal partial class RepositoryFunctions : ScribanModuleWithFunctions
     public RepositoryFunctions(IRepository repository)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
+        Worktrees = _repository.WorktreePaths.Select(path => new WorktreeReference(path)).ToArray();
         RegisterFunctions();
     }
 
@@ -57,7 +58,7 @@ internal partial class RepositoryFunctions : ScribanModuleWithFunctions
 
     /// <summary>Gets the eligible linked worktrees in the repository family.</summary>
     [ActionMenuContextMember("worktrees")]
-    public IEnumerable Worktrees => _repository.WorktreePaths.Select(path => new WorktreeReference(path)).ToArray();
+    public IEnumerable Worktrees { get; }
 
     /// <summary>Gets the number of eligible linked worktrees.</summary>
     [ActionMenuContextMember("worktree_count")]

@@ -101,6 +101,33 @@ public sealed class GitWorktreeReaderTests
         result[1].IsPrimary.Should().BeFalse();
     }
 
+    [Fact]
+    public void Parse_ShouldReadOnlyTheProvidedSpan()
+    {
+        const string output = "prefixworktree C:/repos/main\0branch refs/heads/main\0\0suffix";
+
+        var result = GitWorktreeReader.Parse(output.AsSpan(6, output.Length - 12), CancellationToken.None);
+
+        result.Should().ContainSingle();
+        result[0].Path.Should().Be("C:/repos/main");
+        result[0].Branch.Should().Be("refs/heads/main");
+    }
+
+    [Theory]
+    [InlineData("locked", true, false)]
+    [InlineData("locked reason", true, false)]
+    [InlineData("locked-other", false, false)]
+    [InlineData("prunable", false, true)]
+    [InlineData("prunable reason", false, true)]
+    [InlineData("prunable-other", false, false)]
+    public void Parse_ShouldRecognizeExactFlagsOrFlagsWithReasons(string attribute, bool isLocked, bool isPrunable)
+    {
+        var result = GitWorktreeReader.Parse($"worktree C:/repos/main\0{attribute}\0\0", CancellationToken.None);
+
+        result[0].IsLocked.Should().Be(isLocked);
+        result[0].IsPrunable.Should().Be(isPrunable);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("worktree C:/repos/main")]
