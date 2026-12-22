@@ -59,55 +59,74 @@ internal sealed class GitWorktreeReader
             throw new CliCommandException("Invalid Git worktree path record.");
         }
 
-        string path = pathRecord[9..].ToString();
-        string? branch = null;
-        var isBare = false;
-        var isDetached = false;
-        var isLocked = false;
-        var isPrunable = false;
-       
+        var result = new MutableGitWorktree
+            {
+                Path = pathRecord[9..].ToString(),
+                Branch = null,
+                IsBare = false,
+                IsDetached = false,
+                IsLocked = false,
+                IsPrunable = false,
+                IsPrimary = isPrimary,
+            };
+
         while (position < output.Length)
         {
             cancellationToken.ThrowIfCancellationRequested();
+
             ReadOnlySpan<char> record = ReadRecord(output, ref position);
             if (record.Length == 0)
             {
-                return new GitWorktree(path, branch, isPrimary, isBare, isDetached, isLocked, isPrunable);
+                return result.ToGitWorktree();
             }
 
-            if (record.StartsWith("worktree ", StringComparison.Ordinal))
-            {
-                throw new CliCommandException("Missing Git worktree record separator.");
-            }
-
-            if (record.StartsWith("branch ", StringComparison.Ordinal))
-            {
-                if (branch != null || record.Length == 7)
-                {
-                    throw new CliCommandException("Invalid Git worktree branch record.");
-                }
-
-                branch = record[7..].ToString();
-            }
-            else if (record is "bare")
-            {
-                isBare = true;
-            }
-            else if (record is "detached")
-            {
-                isDetached = true;
-            }
-            else if (record is "locked" || record.StartsWith("locked ", StringComparison.Ordinal))
-            {
-                isLocked = true;
-            }
-            else if (record is "prunable" || record.StartsWith("prunable ", StringComparison.Ordinal))
-            {
-                isPrunable = true;
-            }
+            UpdateMutableGitWorktree(record, ref result);
         }
 
         throw new CliCommandException("Incomplete Git worktree list output.");
+    }
+
+    private static void UpdateMutableGitWorktree(ReadOnlySpan<char> record, ref MutableGitWorktree result)
+    {
+        if (record.StartsWith("worktree ", StringComparison.Ordinal))
+        {
+            throw new CliCommandException("Missing Git worktree record separator.");
+        }
+
+        if (record.StartsWith("branch ", StringComparison.Ordinal))
+        {
+            if (result.Branch != null || record.Length == 7)
+            {
+                throw new CliCommandException("Invalid Git worktree branch record.");
+            }
+
+            result.Branch = record[7..].ToString();
+            return;
+        }
+
+        if (record is "bare")
+        {
+            result.IsBare = true;
+            return;
+        }
+
+        if (record is "detached")
+        {
+            result.IsDetached = true;
+            return;
+        }
+
+        if (record is "locked" || record.StartsWith("locked ", StringComparison.Ordinal))
+        {
+            result.IsLocked = true;
+            return;
+        }
+
+        if (record is "prunable" || record.StartsWith("prunable ", StringComparison.Ordinal))
+        {
+            result.IsPrunable = true;
+            return;
+        }
     }
 
     private static ReadOnlySpan<char> ReadRecord(ReadOnlySpan<char> output, ref int position)
@@ -132,3 +151,20 @@ internal sealed record GitWorktree(
     bool IsDetached,
     bool IsLocked,
     bool IsPrunable);
+
+internal sealed class MutableGitWorktree
+{
+    public required string Path { get; init; } 
+    public string? Branch { get; set; }
+    public bool IsPrimary { get; set; }
+    public bool IsBare { get; set; }
+    public bool IsDetached { get; set; }
+    public bool IsLocked { get; set; }
+    public bool IsPrunable { get; set; }
+
+
+    public GitWorktree ToGitWorktree()
+    {
+        return new GitWorktree(Path, Branch, IsPrimary, IsBare, IsDetached, IsLocked, IsPrunable);
+    }
+}
