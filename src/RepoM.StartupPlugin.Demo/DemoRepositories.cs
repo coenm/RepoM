@@ -5,9 +5,10 @@ using System.Collections.Generic;
 using RepoM.Core.Repositories.Model;
 
 [System.Diagnostics.CodeAnalysis.SuppressMessage("csharpsquid", "S1075", Justification = "Demo purposes")]
+[System.Diagnostics.CodeAnalysis.SuppressMessage("csharpsquid", "S107", Justification = "Demo purposes")]
 internal static class DemoRepositories
 {
-    internal const string PrimarySafePath = "C:/RepoM-Demo/RepoM";
+    internal const string PRIMARY_SAFE_PATH = "C:/RepoM-Demo/RepoM";
 
     internal static IReadOnlyList<RepositoryInfo> Create()
     {
@@ -67,3 +68,4 @@ internal static class DemoRepositories
         };
     }
 }
+

@@ -125,7 +125,6 @@ internal sealed class GitWorktreeReader
         if (record is "prunable" || record.StartsWith("prunable ", StringComparison.Ordinal))
         {
             result.IsPrunable = true;
-            return;
         }
     }
 

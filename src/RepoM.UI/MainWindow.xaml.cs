@@ -608,9 +608,9 @@ public partial class MainWindow : IApplicationWindow
         {
             await _monitorService.ScanAsync();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException ex)
         {
-            _logger.LogDebug("Repository scan cancelled");
+            _logger.LogDebug(ex, "Repository scan cancelled");
         }
         catch (Exception ex)
         {

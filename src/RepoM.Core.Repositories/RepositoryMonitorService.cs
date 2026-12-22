@@ -530,6 +530,7 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
     {
         var roots = _pathProvider().ToArray();
         var resolver = _configuration.FamilyResolver!;
+        
         return _scanner.Scan(roots, ct)
             .SelectMany(path => Observable.FromAsync(async token =>
             {
@@ -587,9 +588,11 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
                 }
 
                 linkedCts.Token.ThrowIfCancellationRequested();
+
                 var resultPaths = results.Select(repository => repository.SafePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 _store.AddOrUpdateRange(results);
-                foreach (RepositoryInfo existing in _store.Items.ToArray())
+                
+                foreach (RepositoryInfo existing in _store.Items)
                 {
                     if (existing.WorktreePrimaryPath != null
                         && (!resultPaths.Contains(existing.SafePath)
