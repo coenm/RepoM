@@ -77,7 +77,7 @@ public sealed class GitRepositoryScanner : IRepositoryScanner
                 }
             }, CancellationToken.None);
 
-            return Disposable.Create(() => cts.Cancel()); // cts is disposed in the task's finally block
+            return Disposable.Create(cts.Cancel); // cts is disposed in the task's finally block
         });
     }
 
@@ -130,19 +130,9 @@ public sealed class GitRepositoryScanner : IRepositoryScanner
                     {
                         if (workQueue.TryDequeue(out var current))
                         {
-                            Interlocked.Increment(ref activeWorkers);
-                            spinWait.Reset();
-                            try
-                            {
-                                ProcessDirectory(current, workQueue, channel.Writer, ct);
-                            }
-                            catch (OperationCanceledException)
+                            if (ProcessQueuedWorkItem(spinWait, current, workQueue, channel, ref activeWorkers, ct))
                             {
                                 return;
-                            }
-                            finally
-                            {
-                                Interlocked.Decrement(ref activeWorkers);
                             }
                         }
                         else
@@ -198,68 +188,93 @@ public sealed class GitRepositoryScanner : IRepositoryScanner
         await Task.WhenAll(workers).ConfigureAwait(false);
     }
 
+    private bool ProcessQueuedWorkItem(SpinWait spinWait, string current, ConcurrentQueue<string> workQueue, Channel<string> channel, ref int activeWorkers, CancellationToken ct)
+    {
+        Interlocked.Increment(ref activeWorkers);
+        spinWait.Reset();
+        try
+        {
+            ProcessDirectory(current, workQueue, channel.Writer, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            return true;
+        }
+        finally
+        {
+            Interlocked.Decrement(ref activeWorkers);
+        }
+
+        return false;
+    }
+
     private void ProcessDirectory(string current, ConcurrentQueue<string> workQueue, ChannelWriter<string> writer, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
 
         if (IsGitRepository(current))
         {
-            var gitPath = _fileSystem.Path.Combine(current, ".git");
-            if (_settings.IncludeWorktreeCandidates && _fileSystem.File.Exists(gitPath))
-            {
-                writer.TryWrite(current);
-            }
-            else
-            {
-                var headPath = _fileSystem.Path.Combine(gitPath, "logs", "HEAD");
-                if (_fileSystem.File.Exists(headPath))
-                {
-                    writer.TryWrite(headPath);
-                }
-                else
-                {
-                    var gitHeadPath = _fileSystem.Path.Combine(gitPath, "HEAD");
-                    if (_fileSystem.File.Exists(gitHeadPath))
-                    {
-                        writer.TryWrite(gitHeadPath);
-                    }
-                }
-            }
+            ProcessGitRepository(current, writer);
         }
         else if (_settings.IncludeWorktreeCandidates && IsBareRepositoryCandidate(current))
         {
             writer.TryWrite(current);
         }
 
-        string[] subdirectories;
-        try
+        foreach (var dir in GetSubdirectories(current))
         {
-            subdirectories = _fileSystem.Directory.GetDirectories(current);
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return;
-        }
-        catch (System.IO.DirectoryNotFoundException)
-        {
-            return;
-        }
-
-        foreach (var subdir in subdirectories)
-        {
-            var dirName = _fileSystem.Path.GetFileName(subdir);
+            var dirName = _fileSystem.Path.GetFileName(dir);
 
             if (ShouldSkipDirectory(dirName))
             {
                 continue;
             }
 
-            if (_pathSkipper?.ShouldSkip(subdir) == true)
+            if (_pathSkipper?.ShouldSkip(dir) == true)
             {
                 continue;
             }
 
-            workQueue.Enqueue(subdir);
+            workQueue.Enqueue(dir);
+        }
+    }
+
+    private string[] GetSubdirectories(string current)
+    {
+        try
+        {
+            return _fileSystem.Directory.GetDirectories(current);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return [];
+        }
+        catch (System.IO.DirectoryNotFoundException)
+        {
+            return [];
+        }
+    }
+
+    private void ProcessGitRepository(string current, ChannelWriter<string> writer)
+    {
+        var gitPath = _fileSystem.Path.Combine(current, ".git");
+        if (_settings.IncludeWorktreeCandidates && _fileSystem.File.Exists(gitPath))
+        {
+            writer.TryWrite(current);
+            return;
+        }
+
+        var headPath = _fileSystem.Path.Combine(gitPath, "logs", "HEAD");
+        if (_fileSystem.File.Exists(headPath))
+        {
+            writer.TryWrite(headPath);
+            return;
+        }
+
+        var gitHeadPath = _fileSystem.Path.Combine(gitPath, "HEAD");
+        if (_fileSystem.File.Exists(gitHeadPath))
+        {
+            writer.TryWrite(gitHeadPath);
         }
     }
 
