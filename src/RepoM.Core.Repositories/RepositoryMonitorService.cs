@@ -85,115 +85,141 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
     {
         var ctNone = CancellationToken.None; // this method does not support cancellation
         _logger.LogInformation("RepositoryMonitorService starting");
-
-        _subscriptions = new CompositeDisposable();
-
+        
         IReadOnlyList<RepositoryInfo> snapshot = await _snapshotStore.LoadAsync(ctNone).ConfigureAwait(false);
         snapshot = FilterSnapshot(snapshot);
         _store.AddOrUpdateRange(snapshot);
 
-        var snapshotSaveSubscription = _store
-            .Connect()
-            .Throttle(_snapshotSaveDebounce)
-            .SelectMany(_ => Observable.FromAsync(token => _snapshotStore.SaveAsync(_store.Items, token)))
-            .Subscribe(
-                _ => { },
-                ex => _logger.LogError(ex, "Could not save repository snapshot"));
-        _subscriptions.Add(snapshotSaveSubscription);
-
-        // Root-level watching is used for detecting newly created / changed repositories.
-        // It also keeps our behavior consistent with the previous contract where the
-        // watcher receives the configured search roots.
-        var discoveryWatchSubscription = _watcher
-            .Watch(_pathProvider())
-            .Subscribe(
-                OnRepositoryChangeDetected,
-                ex => _logger.LogError(ex, "Error in repository watcher"));
-
-        _subscriptions.Add(discoveryWatchSubscription);
-
-        {
-            var familyRescanSubscription = _familyRescans
-                .Throttle(TimeSpan.FromSeconds(1))
-                .Where(_ => _configuration.EnableWorktrees)
-                .Select(_ => Observable.FromAsync(ScanAsync)
-                    .Catch<Unit, Exception>(ex =>
-                    {
-                        _logger.LogError(ex, "Error rescanning worktree families");
-                        return Observable.Empty<Unit>();
-                    }))
-                .Concat()
-                .Subscribe();
-            _subscriptions.Add(familyRescanSubscription);
-        }
-
-        // Start filesystem watching for real-time detection.
-        // Only set up watchers for repositories that are actively monitored.
-        var repoWatcherSetupSubscription = _store
-            .Connect()
-            .Subscribe(changeSet =>
+        _subscriptions = new CompositeDisposable
             {
-                foreach (var change in changeSet)
-                {
-                    if (change.Reason == ChangeReason.Remove)
-                    {
-                        if (change.Previous.HasValue)
-                        {
-                            RemoveRepoWatcher(change.Previous.Value);
-                        }
-                        continue;
-                    }
-
-                    if (_monitoringState.IsMonitored(change.Current.SafePath))
-                    {
-                        EnsureRepoWatcher(change.Current);
-                    }
-                }
-            }, ex => _logger.LogError(ex, "Error in repository watcher setup"));
-
-        _subscriptions.Add(repoWatcherSetupSubscription);
+                CreateSnapshotSaveSubscription(),
+                CreateDiscoveryWatchSubscription(),
+                CreateFamilyRescanSubscription(),
+                CreateRepoWatcherSetupSubscription(),
+            };
 
         // React to monitoring state changes: add/remove watchers dynamically.
         _monitoringEvents.MonitoringChanged += OnMonitoringStateChanged;
 
-        // Initial scan
-        var initialScanSubscription = CreateScanPipeline(_scanCts.Token)
-            .Subscribe(
-                _ => { },
-                ex => _logger.LogError(ex, "Error during initial scan"),
-                () => _logger.LogInformation("Initial scan completed"));
-        _subscriptions.Add(initialScanSubscription);
+        _subscriptions.Add(CreateInitialScanSubscription());
 
         // Periodic scan — only refreshes actively monitored repositories.
         if (_scanInterval > TimeSpan.Zero)
         {
-            var periodicSubscription = Observable
-                .Interval(_scanInterval)
-                .SelectMany(_ =>
-                {
-                    CancellationToken token;
-                    lock (_scanLock)
-                    {
-                        token = _scanCts.Token;
-                    }
-
-                    return _configuration.EnableWorktrees
-                        ? CreateScanPipeline(token)
-                        : CreateMonitoredRefreshPipeline(token);
-                })
-                .Subscribe(
-                    _ => { },
-                    ex => _logger.LogError(ex, "Error during periodic scan"));
-            _subscriptions.Add(periodicSubscription);
+            _subscriptions.Add(CreatePeriodicSubscription());
         }
 
-        // Periodic staleness check (every 60 seconds)
-        var stalenessSubscription = Observable
-            .Interval(TimeSpan.FromSeconds(60))
-            .Subscribe(_ => RemoveStaleRepositories());
-        _subscriptions.Add(stalenessSubscription);
+        _subscriptions.Add(CreateStalenessSubscription());
 
         _logger.LogInformation("RepositoryMonitorService started");
+    }
+
+    private IDisposable CreateStalenessSubscription()
+    {
+        // Periodic staleness check (every 60 seconds)
+        return Observable
+               .Interval(TimeSpan.FromSeconds(60))
+               .Subscribe(_ => RemoveStaleRepositories());
+
+    }
+
+    private IDisposable CreatePeriodicSubscription()
+    {
+        return Observable
+           .Interval(_scanInterval)
+           .SelectMany(_ =>
+               {
+                   CancellationToken token;
+                   lock (_scanLock)
+                   {
+                       token = _scanCts.Token;
+                   }
+
+                   return _configuration.EnableWorktrees
+                       ? CreateScanPipeline(token)
+                       : CreateMonitoredRefreshPipeline(token);
+               })
+           .Subscribe(
+               _ => { },
+               ex => _logger.LogError(ex, "Error during periodic scan"));
+
+    }
+
+    private IDisposable CreateInitialScanSubscription()
+    {
+        return CreateScanPipeline(_scanCts.Token)
+            .Subscribe(
+                _ => { },
+                ex => _logger.LogError(ex, "Error during initial scan"),
+                () => _logger.LogInformation("Initial scan completed"));
+        
+    }
+
+    private IDisposable CreateRepoWatcherSetupSubscription()
+    {
+        // Start filesystem watching for real-time detection.
+        // Only set up watchers for repositories that are actively monitored.
+        return _store
+           .Connect()
+           .Subscribe(changeSet =>
+               {
+                   foreach (var change in changeSet)
+                   {
+                       if (change.Reason == ChangeReason.Remove)
+                       {
+                           if (change.Previous.HasValue)
+                           {
+                               RemoveRepoWatcher(change.Previous.Value);
+                           }
+
+                           continue;
+                       }
+
+                       if (_monitoringState.IsMonitored(change.Current.SafePath))
+                       {
+                           EnsureRepoWatcher(change.Current);
+                       }
+                   }
+               }, ex => _logger.LogError(ex, "Error in repository watcher setup"));
+
+    }
+
+    private IDisposable CreateSnapshotSaveSubscription()
+    {
+        return _store
+           .Connect()
+           .Throttle(_snapshotSaveDebounce)
+           .SelectMany(_ => Observable.FromAsync(token => _snapshotStore.SaveAsync(_store.Items, token)))
+           .Subscribe(
+               _ => { },
+               ex => _logger.LogError(ex, "Could not save repository snapshot"));
+    }
+
+    private IDisposable CreateDiscoveryWatchSubscription()
+    {
+        // Root-level watching is used for detecting newly created / changed repositories.
+        // It also keeps our behavior consistent with the previous contract where the
+        // watcher receives the configured search roots.
+        return _watcher
+            .Watch(_pathProvider())
+            .Subscribe(
+                OnRepositoryChangeDetected,
+                ex => _logger.LogError(ex, "Error in repository watcher"));
+    }
+
+    private IDisposable CreateFamilyRescanSubscription()
+    {
+        return _familyRescans
+           .Throttle(TimeSpan.FromSeconds(1))
+           .Where(_ => _configuration.EnableWorktrees)
+           .Select(_ => Observable.FromAsync(ScanAsync)
+              .Catch<Unit, Exception>(ex =>
+                  {
+                      _logger.LogError(ex, "Error rescanning worktree families");
+                      return Observable.Empty<Unit>();
+                  }))
+           .Concat()
+           .Subscribe();
     }
 
     /// <summary>

@@ -65,7 +65,6 @@ internal sealed class GitWorktreeReader
         var isDetached = false;
         var isLocked = false;
         var isPrunable = false;
-
        
         while (position < output.Length)
         {
