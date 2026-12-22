@@ -593,9 +593,9 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
         return byPath;
     }
 
-    private List<RepositoryInfo> BuildWorktreeFamilyResults(
+    private static List<RepositoryInfo> BuildWorktreeFamilyResults(
         IReadOnlyList<RepositoryFamily> families,
-        IReadOnlyDictionary<string, RepositoryInfo> byPath)
+        Dictionary<string, RepositoryInfo> byPath)
     {
         var results = new List<RepositoryInfo>();
         foreach (RepositoryFamily family in families)
@@ -615,11 +615,11 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
         return results;
     }
 
-    private void AddWorktreesToFamilyResults(
+    private static void AddWorktreesToFamilyResults(
         IEnumerable<string> paths,
         RepositoryInfo primary,
         IReadOnlyDictionary<string, RepositoryInfo> byPath,
-        ICollection<RepositoryInfo> results)
+        List<RepositoryInfo> results)
     {
         foreach (var path in paths)
         {
