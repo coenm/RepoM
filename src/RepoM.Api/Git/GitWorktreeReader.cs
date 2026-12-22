@@ -59,7 +59,7 @@ internal sealed class GitWorktreeReader
             throw new CliCommandException("Invalid Git worktree path record.");
         }
 
-        var path = pathRecord[9..].ToString();
+        string path = pathRecord[9..].ToString();
         string? branch = null;
         var isBare = false;
         var isDetached = false;
@@ -118,7 +118,7 @@ internal sealed class GitWorktreeReader
             throw new CliCommandException("Invalid NUL-delimited Git worktree list output.");
         }
 
-        var record = output.Slice(position, end);
+        ReadOnlySpan<char> record = output.Slice(position, end);
         position += end + 1;
         return record;
     }

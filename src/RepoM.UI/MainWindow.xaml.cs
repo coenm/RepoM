@@ -417,8 +417,7 @@ public partial class MainWindow : IApplicationWindow
                         return basePredicate;
                     }
 
-                    return (RepositoryViewModel vm) =>
-                        basePredicate(vm) && _repositoryMatcher.Matches(vm.Repository, quickQuery);
+                    return (RepositoryViewModel vm) => basePredicate(vm) && _repositoryMatcher.Matches(vm.Repository, quickQuery);
                 });
 
             var viewModels = _store.Connect()
@@ -427,51 +426,62 @@ public partial class MainWindow : IApplicationWindow
                     (existingVm, updatedInfo) => existingVm.Update(updatedInfo))
                 .DisposeMany();
 
-            {
-                var rows = new ObservableCollection<RepositoryViewModel>();
-                _repositoryListViewModel.ItemsSource = rows;
-                var visibilityChanged = Observable.FromEventPattern(
-                        h => _repositoryListViewModel.FamilyVisibilityChanged += h,
-                        h => _repositoryListViewModel.FamilyVisibilityChanged -= h)
-                    .Select(_ => System.Reactive.Unit.Default)
-                    .Merge(Observable.FromEventPattern<PropertyChangedEventHandler, PropertyChangedEventArgs>(
-                            h => ((MainWindowViewModel)DataContext).PropertyChanged += h,
-                            h => ((MainWindowViewModel)DataContext).PropertyChanged -= h)
-                        .Where(change => change.EventArgs.PropertyName == nameof(MainWindowViewModel.EnableWorktrees))
-                        .Select(_ => System.Reactive.Unit.Default))
-                    .StartWith(System.Reactive.Unit.Default);
-                var filterState = filterObservable.CombineLatest(_filterTextSubject, (predicate, text) =>
-                    (predicate, isFiltering: !string.IsNullOrWhiteSpace(text)
-                        || _quickFilterBarViewModel.GetCombinedActiveQuery() != null
-                        || _repositoryFilteringManager.HasConfiguredFilter));
-                var bindSubscription = viewModels
-                    .Batch(TimeSpan.FromMilliseconds(200))
-                    .ObserveOn(uiScheduler)
-                    .ToCollection()
-                    .CombineLatest(filterState, (items, filter) => (items, filter))
-                    .CombineLatest(_repositoryComparerManager.SortObservable, (state, comparer) => (state.items, state.filter, comparer))
-                    .CombineLatest(visibilityChanged, (state, _) => state)
-                    .ObserveOn(uiScheduler)
-                    .Subscribe(state =>
-                    {
-                        var desired = _appSettingsService.EnableWorktrees
-                            ? WorktreeFamilyProjection.Create(state.items, state.filter.predicate, state.comparer, state.filter.isFiltering)
-                            : state.items.Where(item => !item.IsWorktree && state.filter.predicate(item))
-                                .OrderBy(item => item, state.comparer).ToArray();
-                        for (int i = rows.Count - 1; i >= 0; i--)
-                        {
-                            if (!desired.Contains(rows[i])) rows.RemoveAt(i);
-                        }
+            var rows = new ObservableCollection<RepositoryViewModel>();
+            _repositoryListViewModel.ItemsSource = rows;
+            var visibilityChanged = Observable.FromEventPattern(
+                                                  h => _repositoryListViewModel.FamilyVisibilityChanged += h,
+                                                  h => _repositoryListViewModel.FamilyVisibilityChanged -= h)
+                                              .Select(_ => System.Reactive.Unit.Default)
+                                              .Merge(Observable.FromEventPattern<PropertyChangedEventHandler, PropertyChangedEventArgs>(
+                                                                   h => ((MainWindowViewModel)DataContext).PropertyChanged += h,
+                                                                   h => ((MainWindowViewModel)DataContext).PropertyChanged -= h)
+                                                               .Where(change => change.EventArgs.PropertyName == nameof(MainWindowViewModel.EnableWorktrees))
+                                                               .Select(_ => System.Reactive.Unit.Default))
+                                              .StartWith(System.Reactive.Unit.Default);
+            
+            var filterState = filterObservable.CombineLatest(_filterTextSubject, (predicate, text) =>
+                (predicate, isFiltering: !string.IsNullOrWhiteSpace(text)
+                                         || _quickFilterBarViewModel.GetCombinedActiveQuery() != null
+                                         || _repositoryFilteringManager.HasConfiguredFilter));
+            
+            var bindSubscription = viewModels
+                                   .Batch(TimeSpan.FromMilliseconds(200))
+                                   .ObserveOn(uiScheduler)
+                                   .ToCollection()
+                                   .CombineLatest(filterState, (items, filter) => (items, filter))
+                                   .CombineLatest(_repositoryComparerManager.SortObservable, (state, comparer) => (state.items, state.filter, comparer))
+                                   .CombineLatest(visibilityChanged, (state, _) => state)
+                                   .ObserveOn(uiScheduler)
+                                   .Subscribe(state =>
+                                       {
+                                           var desired = _appSettingsService.EnableWorktrees
+                                               ? WorktreeFamilyProjection.Create(state.items, state.filter.predicate, state.comparer, state.filter.isFiltering)
+                                               : state.items.Where(item => !item.IsWorktree && state.filter.predicate(item))
+                                                      .OrderBy(item => item, state.comparer).ToArray();
+                        
+                                           for (int i = rows.Count - 1; i >= 0; i--)
+                                           {
+                                               if (!desired.Contains(rows[i]))
+                                               {
+                                                   rows.RemoveAt(i);
+                                               }
+                                           }
 
-                        for (int i = 0; i < desired.Count; i++)
-                        {
-                            int index = rows.IndexOf(desired[i]);
-                            if (index < 0) rows.Insert(i, desired[i]);
-                            else if (index != i) rows.Move(index, i);
-                        }
-                    });
-                _disposables.Add(bindSubscription);
-            }
+                                           for (int i = 0; i < desired.Count; i++)
+                                           {
+                                               int index = rows.IndexOf(desired[i]);
+
+                                               if (index < 0)
+                                               {
+                                                   rows.Insert(i, desired[i]);
+                                               }
+                                               else if (index != i)
+                                               {
+                                                   rows.Move(index, i);
+                                               }
+                                           }
+                                       });
+            _disposables.Add(bindSubscription);
 
             // Track whether we have any repositories at all (unfiltered count)
             var countSubscription = _store.Connect()
