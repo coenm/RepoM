@@ -618,7 +618,7 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
     private static void AddWorktreesToFamilyResults(
         IEnumerable<string> paths,
         RepositoryInfo primary,
-        IReadOnlyDictionary<string, RepositoryInfo> byPath,
+        Dictionary<string, RepositoryInfo> byPath,
         List<RepositoryInfo> results)
     {
         foreach (var path in paths)
