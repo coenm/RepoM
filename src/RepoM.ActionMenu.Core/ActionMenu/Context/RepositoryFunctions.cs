@@ -141,5 +141,5 @@ internal partial class RepositoryFunctions : ScribanModuleWithFunctions
 
 public sealed record WorktreeReference(string Path)
 {
-    public string Name => System.IO.Path.GetFileName(System.IO.Path.TrimEndingDirectorySeparator(Path));
+    public string Name { get; init; } = System.IO.Path.GetFileName(System.IO.Path.TrimEndingDirectorySeparator(Path));
 }
