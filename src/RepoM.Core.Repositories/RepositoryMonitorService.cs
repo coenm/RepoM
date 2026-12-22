@@ -477,11 +477,14 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
     {
         if (!_configuration.EnableWorktrees)
         {
-            return snapshot.Where(repository => repository.WorktreePrimaryPath == null && !HasGitFile(repository.Path)).Select(repository =>
-            {
-                repository.WorktreePaths = [];
-                return repository;
-            }).ToArray();
+            return snapshot
+                .Where(repository => repository.WorktreePrimaryPath == null && !HasGitFile(repository.Path))
+                .Select(repository =>
+                    {
+                        repository.WorktreePaths = [];
+                        return repository;
+                    })
+                .ToArray();
         }
 
         var resolver = _configuration.FamilyResolver!;
@@ -490,18 +493,20 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
             && (repository.WorktreePrimaryPath != null || !HasGitFile(repository.Path))).ToArray();
         var known = eligible.Select(repository => NormalizeToSafePath(repository.Path))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return eligible.Where(repository =>
-            {
-                var primary = repository.WorktreePrimaryPath;
-                return primary == null || (known.Contains(NormalizeToSafePath(primary)) && resolver.IsEligible(primary, roots));
-            })
+        return eligible
+            .Where(repository =>
+                {
+                    var primary = repository.WorktreePrimaryPath;
+                    return primary == null || (known.Contains(NormalizeToSafePath(primary)) && resolver.IsEligible(primary, roots));
+                })
             .Select(repository =>
-            {
-                repository.WorktreePaths = repository.WorktreePaths
-                    .Where(path => known.Contains(NormalizeToSafePath(path)) && resolver.IsEligible(path, roots))
-                    .ToArray();
-                return repository;
-            }).ToArray();
+                {
+                    repository.WorktreePaths = repository.WorktreePaths
+                        .Where(path => known.Contains(NormalizeToSafePath(path)) && resolver.IsEligible(path, roots))
+                        .ToArray();
+                    return repository;
+                })
+            .ToArray();
     }
 
     private bool HasGitFile(string repositoryPath)
@@ -530,82 +535,121 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
     {
         var roots = _pathProvider().ToArray();
         var resolver = _configuration.FamilyResolver!;
-        
+
         return _scanner.Scan(roots, ct)
-            .SelectMany(path => Observable.FromAsync(async token =>
-            {
-                using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, token);
-                RepositoryInfo? repository = await _reader.ReadAsync(path, linkedCts.Token).ConfigureAwait(false);
-                linkedCts.Token.ThrowIfCancellationRequested();
-                if (repository == null && _store.Lookup(NormalizeToSafePath(path)).HasValue)
-                {
-                    throw new InvalidOperationException($"Could not read previously discovered repository '{path}'.");
-                }
-
-                repository?.LastSeen = DateTimeOffset.UtcNow;
-
-                return repository;
-            }))
+            .SelectMany(path => Observable.FromAsync(token => ReadScannedRepositoryAsync(path, ct, token)))
             .Where(repository => repository != null)
             .Select(repository => repository!)
             .ToList()
-            .SelectMany(repositories => Observable.FromAsync(async token =>
+            .SelectMany(repositories => ResolveAndPublishWorktreeFamiliesAsync(repositories, roots, resolver, ct));
+    }
+
+    private async Task<RepositoryInfo?> ReadScannedRepositoryAsync(string path, CancellationToken scanToken, CancellationToken observableToken)
+    {
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(scanToken, observableToken);
+        RepositoryInfo? repository = await _reader.ReadAsync(path, linkedCts.Token).ConfigureAwait(false);
+        linkedCts.Token.ThrowIfCancellationRequested();
+        if (repository == null && _store.Lookup(NormalizeToSafePath(path)).HasValue)
+        {
+            throw new InvalidOperationException($"Could not read previously discovered repository '{path}'.");
+        }
+
+        repository?.LastSeen = DateTimeOffset.UtcNow;
+        return repository;
+    }
+
+    private IObservable<RepositoryInfo> ResolveAndPublishWorktreeFamiliesAsync(
+        IList<RepositoryInfo> repositories,
+        IReadOnlyList<string> roots,
+        IRepositoryFamilyResolver resolver,
+        CancellationToken scanToken)
+    {
+        return Observable.FromAsync(async observableToken =>
+        {
+            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(scanToken, observableToken);
+            linkedCts.Token.ThrowIfCancellationRequested();
+            var candidates = repositories.Where(repository => resolver.IsEligible(repository.Path, roots)).ToArray();
+            IReadOnlyList<RepositoryFamily> families = await resolver.ResolveAsync(candidates, linkedCts.Token).ConfigureAwait(false);
+            linkedCts.Token.ThrowIfCancellationRequested();
+
+            var byPath = CreateCandidateLookup(candidates);
+            var results = BuildWorktreeFamilyResults(families, byPath);
+            linkedCts.Token.ThrowIfCancellationRequested();
+
+            _store.AddOrUpdateRange(results);
+            RemoveIneligibleCachedWorktrees(results, roots, resolver);
+            return results;
+        }).SelectMany(results => results);
+    }
+
+    private static Dictionary<string, RepositoryInfo> CreateCandidateLookup(IEnumerable<RepositoryInfo> candidates)
+    {
+        var byPath = new Dictionary<string, RepositoryInfo>(StringComparer.OrdinalIgnoreCase);
+        foreach (RepositoryInfo candidate in candidates)
+        {
+            byPath[NormalizeToSafePath(candidate.Path)] = candidate;
+        }
+
+        return byPath;
+    }
+
+    private List<RepositoryInfo> BuildWorktreeFamilyResults(
+        IReadOnlyList<RepositoryFamily> families,
+        IReadOnlyDictionary<string, RepositoryInfo> byPath)
+    {
+        var results = new List<RepositoryInfo>();
+        foreach (RepositoryFamily family in families)
+        {
+            if (!byPath.TryGetValue(NormalizeToSafePath(family.PrimaryPath), out RepositoryInfo? primary))
             {
-                using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, token);
-                linkedCts.Token.ThrowIfCancellationRequested();
-                var candidates = repositories.Where(repository => resolver.IsEligible(repository.Path, roots)).ToArray();
-                IReadOnlyList<RepositoryFamily> families = await resolver.ResolveAsync(candidates, linkedCts.Token).ConfigureAwait(false);
-                linkedCts.Token.ThrowIfCancellationRequested();
-                var byPath = new Dictionary<string, RepositoryInfo>(StringComparer.OrdinalIgnoreCase);
-                foreach (RepositoryInfo candidate in candidates)
-                {
-                    byPath[NormalizeToSafePath(candidate.Path)] = candidate;
-                }
+                throw new InvalidOperationException($"Worktree family primary '{family.PrimaryPath}' was not scanned.");
+            }
 
-                var results = new List<RepositoryInfo>();
-                foreach (RepositoryFamily family in families)
-                {
-                    if (!byPath.TryGetValue(NormalizeToSafePath(family.PrimaryPath), out RepositoryInfo? primary))
-                    {
-                        throw new InvalidOperationException($"Worktree family primary '{family.PrimaryPath}' was not scanned.");
-                    }
+            var paths = family.WorktreePaths.ToArray();
+            primary.WorktreePrimaryPath = null;
+            primary.WorktreePaths = paths;
+            results.Add(primary);
+            AddWorktreesToFamilyResults(paths, primary, byPath, results);
+        }
 
-                    var paths = family.WorktreePaths.ToArray();
-                    primary.WorktreePrimaryPath = null;
-                    primary.WorktreePaths = paths;
-                    results.Add(primary);
-                    foreach (var path in paths)
-                    {
-                        if (!byPath.TryGetValue(NormalizeToSafePath(path), out RepositoryInfo? worktree))
-                        {
-                            throw new InvalidOperationException($"Worktree '{path}' was not scanned.");
-                        }
+        return results;
+    }
 
-                        worktree.WorktreePrimaryPath = Path.TrimEndingDirectorySeparator(primary.Path);
-                        worktree.WorktreePaths = paths;
-                        results.Add(worktree);
-                    }
-                }
+    private void AddWorktreesToFamilyResults(
+        IEnumerable<string> paths,
+        RepositoryInfo primary,
+        IReadOnlyDictionary<string, RepositoryInfo> byPath,
+        ICollection<RepositoryInfo> results)
+    {
+        foreach (var path in paths)
+        {
+            if (!byPath.TryGetValue(NormalizeToSafePath(path), out RepositoryInfo? worktree))
+            {
+                throw new InvalidOperationException($"Worktree '{path}' was not scanned.");
+            }
 
-                linkedCts.Token.ThrowIfCancellationRequested();
+            worktree.WorktreePrimaryPath = Path.TrimEndingDirectorySeparator(primary.Path);
+            worktree.WorktreePaths = primary.WorktreePaths;
+            results.Add(worktree);
+        }
+    }
 
-                var resultPaths = results.Select(repository => repository.SafePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                _store.AddOrUpdateRange(results);
-                
-                foreach (RepositoryInfo existing in _store.Items)
-                {
-                    if (existing.WorktreePrimaryPath != null
-                        && (!resultPaths.Contains(existing.SafePath)
-                            || !resolver.IsEligible(existing.Path, roots)
-                            || !resolver.IsEligible(existing.WorktreePrimaryPath, roots)))
-                    {
-                        _store.Remove(existing.SafePath);
-                    }
-                }
-
-                return results;
-            }))
-            .SelectMany(results => results);
+    private void RemoveIneligibleCachedWorktrees(
+        IReadOnlyCollection<RepositoryInfo> results,
+        IReadOnlyList<string> roots,
+        IRepositoryFamilyResolver resolver)
+    {
+        var resultPaths = results.Select(repository => repository.SafePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (RepositoryInfo existing in _store.Items)
+        {
+            if (existing.WorktreePrimaryPath != null
+                && (!resultPaths.Contains(existing.SafePath)
+                    || !resolver.IsEligible(existing.Path, roots)
+                    || !resolver.IsEligible(existing.WorktreePrimaryPath, roots)))
+            {
+                _store.Remove(existing.SafePath);
+            }
+        }
     }
 
     private void PreserveWorktreeMetadata(RepositoryInfo repository)
@@ -776,13 +820,15 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
             try
             {
                 RepositoryInfo? repo = await _reader.ReadAsync(path, CancellationToken.None).ConfigureAwait(false);
-                if (repo != null)
+                if (repo == null)
                 {
-                    PreserveWorktreeMetadata(repo);
-                    repo.LastSeen = DateTimeOffset.UtcNow;
-                    repo.LastUpdated = repo.LastSeen;
-                    _store.AddOrUpdate(repo);
+                    return;
                 }
+
+                PreserveWorktreeMetadata(repo);
+                repo.LastSeen = DateTimeOffset.UtcNow;
+                repo.LastUpdated = repo.LastSeen;
+                _store.AddOrUpdate(repo);
 
                 return;
             }
@@ -1095,7 +1141,7 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
         lock (_refreshLock)
         {
             _disposed = true;
-            foreach (var pending in _pendingRefreshes.Values.ToArray())
+            foreach (PendingRefresh pending in _pendingRefreshes.Values)
             {
                 pending.Cancellation.Cancel();
             }
