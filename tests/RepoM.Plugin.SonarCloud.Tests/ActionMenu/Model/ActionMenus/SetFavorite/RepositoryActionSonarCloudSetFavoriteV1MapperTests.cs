@@ -87,7 +87,7 @@ public class RepositoryActionSonarCloudSetFavoriteV1MapperTests
         A.CallTo(() => _service.IsInitialized).Returns(false);
 
         // act
-        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync();
+        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync(TestContext.Current.CancellationToken);
     
         // assert
         result.Should().BeEmpty();
@@ -102,7 +102,7 @@ public class RepositoryActionSonarCloudSetFavoriteV1MapperTests
         A.CallTo(() => _service.IsInitialized).Returns(true);
 
         // act
-        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync();
+        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync(TestContext.Current.CancellationToken);
 
         // assert
         await Verifier.Verify(result).IgnoreMembersWithType<IRepository>();

@@ -62,7 +62,7 @@ public class RepositoryActionAzureDevOpsCreatePullRequestV1MapperTests
         A.CallTo(() => _repository.HasLocalChanges).Returns(true);
 
         // act
-        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync();
+        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync(TestContext.Current.CancellationToken);
 
         // assert
         result.Should().BeEmpty();
@@ -78,7 +78,7 @@ public class RepositoryActionAzureDevOpsCreatePullRequestV1MapperTests
         A.CallTo(() => _context.RenderStringAsync(TO_BRANCH)).ReturnsLazily(call => Task.FromResult(string.Empty));
         
         // act
-        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync();
+        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync(TestContext.Current.CancellationToken);
 
         // assert
         result.Should().BeEmpty();
@@ -95,7 +95,7 @@ public class RepositoryActionAzureDevOpsCreatePullRequestV1MapperTests
         A.CallTo(() => _context.RenderStringAsync(A<string>._)).ReturnsLazily(call => Task.FromResult(string.Empty + call.Arguments[0]));
         
         // act
-        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync();
+        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync(TestContext.Current.CancellationToken);
 
         // assert
         result.Should().BeEmpty();
@@ -113,7 +113,7 @@ public class RepositoryActionAzureDevOpsCreatePullRequestV1MapperTests
         A.CallTo(() => _context.RenderStringAsync(A<string>._)).ReturnsLazily(call => Task.FromResult(string.Empty + call.Arguments[0]));
         
         // act
-        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync();
+        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync(TestContext.Current.CancellationToken);
 
         // assert
         result.Should().BeEmpty();
@@ -133,7 +133,7 @@ public class RepositoryActionAzureDevOpsCreatePullRequestV1MapperTests
         A.CallTo(() => _context.RenderStringAsync(A<string>._)).ReturnsLazily(call => Task.FromResult(string.Empty + call.Arguments[0]));
         
         // act
-        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync();
+        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync(TestContext.Current.CancellationToken);
 
         // assert
         result.Should().BeEmpty();
@@ -161,7 +161,7 @@ public class RepositoryActionAzureDevOpsCreatePullRequestV1MapperTests
         A.CallTo(() => _context.RenderStringAsync(TO_BRANCH)).ReturnsLazily(call => Task.FromResult(TO_BRANCH));
 
         // act
-        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync();
+        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync(TestContext.Current.CancellationToken);
 
         // assert
         await Verifier.Verify(result).IgnoreMembersWithType<IRepository>();
@@ -195,7 +195,7 @@ public class RepositoryActionAzureDevOpsCreatePullRequestV1MapperTests
         A.CallTo(() => _context.RenderStringAsync(TO_BRANCH)).ReturnsLazily(call => Task.FromResult(TO_BRANCH));
 
         // act
-        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync();
+        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync(TestContext.Current.CancellationToken);
 
         // assert
         await Verifier.Verify(result).IgnoreMembersWithType<IRepository>();

@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Abstractions;
-using System.Linq;
 using System.Runtime.CompilerServices;
 using RepoM.ActionMenu.Core.Model;
 using RepoM.ActionMenu.Interface.ActionMenuFactory;
@@ -99,7 +98,7 @@ internal partial class FileFunctions : ScribanModuleWithFunctions
     [ActionMenuContextMember("dir_exists")]
     public static bool DirectoryExists(ActionMenuGenerationContext context, string path)
     {
-        return DirectoryExistsInner(context as IMenuContext, path);
+        return DirectoryExistsInner(context, path);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -107,7 +106,7 @@ internal partial class FileFunctions : ScribanModuleWithFunctions
     {
         try
         {
-            return GetFileEnumerator(context.FileSystem, rootPath, searchPattern).ToArray();
+            return [.. GetFileEnumerator(context.FileSystem, rootPath, searchPattern),];
         }
         catch (Exception e)
         {
@@ -116,7 +115,7 @@ internal partial class FileFunctions : ScribanModuleWithFunctions
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool DirectoryExistsInner(IMenuContext context, string path)
+    private static bool DirectoryExistsInner(ActionMenuGenerationContext context, string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         return context.FileSystem.Directory.Exists(path);
@@ -129,7 +128,7 @@ internal partial class FileFunctions : ScribanModuleWithFunctions
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool FileExistsInner(IMenuContext context, string path)
+    private static bool FileExistsInner(ActionMenuGenerationContext context, string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         return context.FileSystem.File.Exists(path);
