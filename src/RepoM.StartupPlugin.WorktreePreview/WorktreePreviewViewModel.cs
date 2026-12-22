@@ -142,7 +142,10 @@ public sealed class WorktreePreviewViewModel : INotifyPropertyChanged
         }
     }
 
-    private static IReadOnlyList<string> CreateTags(params string[] tags) => new List<string>(tags).AsReadOnly();
+    private static string[] CreateTags(params string[] tags)
+    {
+        return tags;
+    }
 }
 
 public sealed class WorktreePreviewFamily
