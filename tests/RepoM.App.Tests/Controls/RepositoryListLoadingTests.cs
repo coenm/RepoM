@@ -12,8 +12,7 @@ public class RepositoryListLoadingTests
     [Fact]
     public async Task WaitForContextMenuLoadingIndicatorAsync_ShouldHideIndicatorWhenMenuIsReadyInTime()
     {
-        var shouldShow = await RepositoryList.WaitForContextMenuLoadingIndicatorAsync(
-            Task.CompletedTask, 200, CancellationToken.None);
+        var shouldShow = await RepositoryList.WaitForContextMenuLoadingIndicatorAsync(Task.CompletedTask, 200, CancellationToken.None);
 
         shouldShow.Should().BeFalse();
     }
@@ -23,8 +22,7 @@ public class RepositoryListLoadingTests
     {
         var entries = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        var shouldShow = await RepositoryList.WaitForContextMenuLoadingIndicatorAsync(
-            entries.Task, 20, CancellationToken.None);
+        var shouldShow = await RepositoryList.WaitForContextMenuLoadingIndicatorAsync(entries.Task, 20, CancellationToken.None);
 
         shouldShow.Should().BeTrue();
         entries.SetResult();
@@ -35,8 +33,7 @@ public class RepositoryListLoadingTests
     {
         var entries = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        var shouldShow = await RepositoryList.WaitForContextMenuLoadingIndicatorAsync(
-            entries.Task, -1, CancellationToken.None);
+        var shouldShow = await RepositoryList.WaitForContextMenuLoadingIndicatorAsync(entries.Task, -1, CancellationToken.None);
 
         shouldShow.Should().BeFalse();
         entries.SetResult();
@@ -47,11 +44,13 @@ public class RepositoryListLoadingTests
     {
         using var cancellation = new CancellationTokenSource();
         var entries = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var waiting = RepositoryList.WaitForContextMenuLoadingIndicatorAsync(
-            entries.Task, 5000, cancellation.Token);
-        cancellation.Cancel();
+        var waitingTask = RepositoryList.WaitForContextMenuLoadingIndicatorAsync(entries.Task, 5000, cancellation.Token);
+        
+        await cancellation.CancelAsync();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
+        var task = () => waitingTask;
+        await task.Should().ThrowAsync<OperationCanceledException>();
+
         entries.SetResult();
     }
 }
