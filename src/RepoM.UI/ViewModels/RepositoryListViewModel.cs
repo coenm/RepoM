@@ -162,7 +162,10 @@ public sealed class RepositoryListViewModel : INotifyPropertyChanged
             _prefetchCts = cts;
             _prefetchRepository = repository;
             CancellationToken token = cts.Token;
-            _logger.LogDebug("Context menu hover prefetch started for {RepositoryPath}", repository.Path);
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug("Context menu hover prefetch started for {RepositoryPath}", repository.Path);
+            }
             _prefetchTask = Task.Run(() => BuildContextMenuEntriesAsync(repository, token), token);
             _ = ObservePrefetchAsync(_prefetchTask, repository.Path);
         }
@@ -176,7 +179,10 @@ public sealed class RepositoryListViewModel : INotifyPropertyChanged
         }
         catch (OperationCanceledException) when (task.IsCanceled)
         {
-            _logger.LogDebug("Context menu hover prefetch cancelled for {RepositoryPath}", repositoryPath);
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug("Context menu hover prefetch cancelled for {RepositoryPath}", repositoryPath);
+            }
         }
         catch (Exception exception)
         {
@@ -211,8 +217,11 @@ public sealed class RepositoryListViewModel : INotifyPropertyChanged
             await foreach (UserInterfaceRepositoryActionBase action in _userMenuActionMenuFactory.CreateMenuAsync(repositoryForMenu).WithCancellation(cancellationToken).ConfigureAwait(false))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                _logger.LogDebug("Context menu {MenuBuildId} yielded {MenuItem} after {ElapsedMs:F1} ms",
-                    buildId, action is UserInterfaceRepositoryAction named ? named.Name : action.GetType().Name, itemTimer.Elapsed.TotalMilliseconds);
+                if (_logger.IsEnabled(LogLevel.Debug))
+                {
+                    _logger.LogDebug("Context menu {MenuBuildId} yielded {MenuItem} after {ElapsedMs:F1} ms",
+                        buildId, action is UserInterfaceRepositoryAction named ? named.Name : action.GetType().Name, itemTimer.Elapsed.TotalMilliseconds);
+                }
                 IRepositoryMenuEntryViewModel? entry = CreateMenuEntry(action, selectedRepository, buildId);
                 if (entry != null)
                 {
@@ -263,7 +272,7 @@ public sealed class RepositoryListViewModel : INotifyPropertyChanged
 
     internal async Task InvokeDefaultActionOnSelectionAsync()
     {
-        if (SelectedRepository is not RepositoryViewModel selectedRepository || !selectedRepository.WasFound)
+        if (SelectedRepository is not { } selectedRepository || !selectedRepository.WasFound)
         {
             return;
         }
@@ -414,10 +423,7 @@ public sealed class RepositoryListViewModel : INotifyPropertyChanged
 
     private static void SetVmSynchronizing(RepositoryViewModel? selectedRepository, bool synchronizing)
     {
-        if (selectedRepository != null)
-        {
-            selectedRepository.IsSynchronizing = synchronizing;
-        }
+        selectedRepository?.IsSynchronizing = synchronizing;
     }
 }
 
