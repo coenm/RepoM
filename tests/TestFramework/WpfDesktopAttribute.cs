@@ -20,7 +20,7 @@ internal sealed class WpfDesktopAttribute : BeforeAfterTestAttribute
     internal static FileStream Acquire()
     {
         // Separate test hosts still share the same foreground window and mouse capture.
-        TimeSpan timeout = TimeSpan.FromSeconds(45);
+        TimeSpan timeout = TimeSpan.FromMinutes(3);
         var wait = Stopwatch.StartNew();
         while (true)
         {

@@ -227,6 +227,22 @@ public class FileAppSettingsService : IAppSettingsService
 
     public string GitExecutablePath => Settings.GitExecutablePath;
 
+    public bool EnableWorktrees
+    {
+        get => Settings.EnableWorktrees;
+        set
+        {
+            if (Settings.EnableWorktrees == value)
+            {
+                return;
+            }
+
+            Settings.EnableWorktrees = value;
+            NotifyChange();
+            Save();
+        }
+    }
+
     public int MenuPrefetchHoverDelayMilliseconds => Settings.MenuPrefetchHoverDelayMilliseconds;
 
     public int ContextMenuLoadingIndicatorDelayMilliseconds => Settings.ContextMenuLoadingIndicatorDelayMilliseconds;

@@ -95,7 +95,6 @@ public partial class MainWindow : IApplicationWindow
     private readonly QuickFilterBarViewModel _quickFilterBarViewModel;
     private readonly RepositoryListViewModel _repositoryListViewModel;
     private readonly IUserMenuActionMenuFactory _userMenuActionFactory;
-    private ReadOnlyObservableCollection<RepositoryViewModel> _repositories = null!;
     private readonly CompositeDisposable _disposables = new();
     private bool _isScanning;
     private bool _isShuttingDown;
@@ -418,23 +417,71 @@ public partial class MainWindow : IApplicationWindow
                         return basePredicate;
                     }
 
-                    return (RepositoryViewModel vm) =>
-                        basePredicate(vm) && _repositoryMatcher.Matches(vm.Repository, quickQuery);
+                    return (RepositoryViewModel vm) => basePredicate(vm) && _repositoryMatcher.Matches(vm.Repository, quickQuery);
                 });
 
-            var bindSubscription = _store.Connect()
+            var viewModels = _store.Connect()
                 .TransformWithInlineUpdate(
                     info => new RepositoryViewModel(info, _favoriteService, _monitoringService, _monitoringEvents),
                     (existingVm, updatedInfo) => existingVm.Update(updatedInfo))
-                .DisposeMany()
-                .Filter(filterObservable)
-                .Batch(TimeSpan.FromMilliseconds(200))
-                .ObserveOn(uiScheduler)
-                .SortAndBind(out _repositories, _repositoryComparerManager.SortObservable)
-                .Subscribe();
-            _disposables.Add(bindSubscription);
+                .DisposeMany();
 
-            _repositoryListViewModel.ItemsSource = _repositories;
+            var rows = new ObservableCollection<RepositoryViewModel>();
+            _repositoryListViewModel.ItemsSource = rows;
+            var visibilityChanged = Observable.FromEventPattern(
+                                                  h => _repositoryListViewModel.FamilyVisibilityChanged += h,
+                                                  h => _repositoryListViewModel.FamilyVisibilityChanged -= h)
+                                              .Select(_ => System.Reactive.Unit.Default)
+                                              .Merge(Observable.FromEventPattern<PropertyChangedEventHandler, PropertyChangedEventArgs>(
+                                                                   h => ((MainWindowViewModel)DataContext).PropertyChanged += h,
+                                                                   h => ((MainWindowViewModel)DataContext).PropertyChanged -= h)
+                                                               .Where(change => change.EventArgs.PropertyName == nameof(MainWindowViewModel.EnableWorktrees))
+                                                               .Select(_ => System.Reactive.Unit.Default))
+                                              .StartWith(System.Reactive.Unit.Default);
+            
+            var filterState = filterObservable.CombineLatest(_filterTextSubject, (predicate, text) =>
+                (predicate, isFiltering: !string.IsNullOrWhiteSpace(text)
+                                         || _quickFilterBarViewModel.GetCombinedActiveQuery() != null
+                                         || _repositoryFilteringManager.HasConfiguredFilter));
+            
+            var bindSubscription = viewModels
+                                   .Batch(TimeSpan.FromMilliseconds(200))
+                                   .ObserveOn(uiScheduler)
+                                   .ToCollection()
+                                   .CombineLatest(filterState, (items, filter) => (items, filter))
+                                   .CombineLatest(_repositoryComparerManager.SortObservable, (state, comparer) => (state.items, state.filter, comparer))
+                                   .CombineLatest(visibilityChanged, (state, _) => state)
+                                   .ObserveOn(uiScheduler)
+                                   .Subscribe(state =>
+                                       {
+                                           var desired = _appSettingsService.EnableWorktrees
+                                               ? WorktreeFamilyProjection.Create(state.items, state.filter.predicate, state.comparer, state.filter.isFiltering)
+                                               : state.items.Where(item => !item.IsWorktree && state.filter.predicate(item))
+                                                      .OrderBy(item => item, state.comparer).ToArray();
+                        
+                                           for (int i = rows.Count - 1; i >= 0; i--)
+                                           {
+                                               if (!desired.Contains(rows[i]))
+                                               {
+                                                   rows.RemoveAt(i);
+                                               }
+                                           }
+
+                                           for (int i = 0; i < desired.Count; i++)
+                                           {
+                                               int index = rows.IndexOf(desired[i]);
+
+                                               if (index < 0)
+                                               {
+                                                   rows.Insert(i, desired[i]);
+                                               }
+                                               else if (index != i)
+                                               {
+                                                   rows.Move(index, i);
+                                               }
+                                           }
+                                       });
+            _disposables.Add(bindSubscription);
 
             // Track whether we have any repositories at all (unfiltered count)
             var countSubscription = _store.Connect()
@@ -493,7 +540,7 @@ public partial class MainWindow : IApplicationWindow
         AppearanceFeedback.Visibility = Visibility.Visible;
     }
 
-    private void AppearanceSettings_Changed(object? sender, PropertyChangedEventArgs e)
+    private async void AppearanceSettings_Changed(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(MainWindowViewModel.Theme))
         {
@@ -503,6 +550,11 @@ public partial class MainWindow : IApplicationWindow
         {
             BeginAnimation(OpacityProperty, null);
             Opacity = 1;
+        }
+        else if (e.PropertyName == nameof(MainWindowViewModel.EnableWorktrees))
+        {
+            _monitorService.CancelAllScans();
+            await ScanRepositoriesAsync();
         }
     }
 
@@ -529,7 +581,7 @@ public partial class MainWindow : IApplicationWindow
         }
     }
 
-    private void ScanButton_Click(object sender, RoutedEventArgs e)
+    private async void ScanButton_Click(object sender, RoutedEventArgs e)
     {
         if (_isScanning)
         {
@@ -539,15 +591,31 @@ public partial class MainWindow : IApplicationWindow
         }
         else
         {
-            _ = _monitorService.ScanAsync();
+            await ScanRepositoriesAsync();
         }
     }
 
-    private void ClearButton_Click(object sender, RoutedEventArgs e)
+    private async void ClearButton_Click(object sender, RoutedEventArgs e)
     {
         _monitorService.CancelAllScans();
         _store.Clear();
-        _ = _monitorService.ScanAsync();
+        await ScanRepositoriesAsync();
+    }
+
+    private async Task ScanRepositoriesAsync()
+    {
+        try
+        {
+            await _monitorService.ScanAsync();
+        }
+        catch (OperationCanceledException ex)
+        {
+            _logger.LogDebug(ex, "Repository scan cancelled");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Repository scan failed");
+        }
     }
 
     private void ResetIgnoreRulesButton_Click(object sender, RoutedEventArgs e)

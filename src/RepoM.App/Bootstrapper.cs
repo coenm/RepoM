@@ -67,13 +67,21 @@ internal sealed class Bootstrapper
 
         // New repository infrastructure
         Container.Register<IRepositoryStore, RepositoryStore>(Lifestyle.Singleton);
-        Container.RegisterInstance(new GitRepositoryScannerSettings(Math.Max(1, Environment.ProcessorCount / 2)));
+        Container.Register(
+            () => new GitRepositoryScannerSettings(Math.Max(1, Environment.ProcessorCount / 2),
+                includeWorktreeCandidatesProvider: () => Container.GetInstance<IAppSettingsService>().EnableWorktrees),
+            Lifestyle.Singleton);
         Container.Register(
             () => new RepositorySnapshotStoreSettings(
                 fileSystem.Path.Combine(appDataProvider.AppDataPath, "repositories.snapshot.json")),
             Lifestyle.Singleton);
         Container.Register<IRepositorySnapshotStore, RepositorySnapshotStore>(Lifestyle.Singleton);
-        Container.RegisterInstance(new RepositoryMonitorServiceConfiguration(TimeSpan.FromSeconds(5)));
+        Container.Register<IRepositoryFamilyResolver, RepositoryFamilyResolver>(Lifestyle.Singleton);
+        Container.Register(
+            () => new RepositoryMonitorServiceConfiguration(TimeSpan.FromSeconds(5),
+                familyResolver: Container.GetInstance<IRepositoryFamilyResolver>(),
+                enableWorktreesProvider: () => Container.GetInstance<IAppSettingsService>().EnableWorktrees),
+            Lifestyle.Singleton);
         Container.Register<IRepositoryScanner, GitRepositoryScanner>(Lifestyle.Singleton);
         Container.Register<IRepositoryWatcher, FileSystemRepositoryWatcher>(Lifestyle.Singleton);
         Container.Register<IRepositoryInfoReader, LibGit2SharpRepositoryInfoReader>(Lifestyle.Singleton);
@@ -113,6 +121,7 @@ internal sealed class Bootstrapper
         Container.Collection.Append<IQueryMatcher, IsMonitoredMatcher>(Lifestyle.Singleton);
         Container.Collection.Append<IQueryMatcher, IsBehindMatcher>(Lifestyle.Singleton);
         Container.Collection.Append<IQueryMatcher, IsBareRepositoryMatcher>(Lifestyle.Singleton);
+        Container.Collection.Append<IQueryMatcher, WorktreeMatcher>(Lifestyle.Singleton);
         Container.Collection.Append<IQueryMatcher, TagMatcher>(Lifestyle.Singleton);
         Container.Collection.Append<IQueryMatcher, NameMatcher>(Lifestyle.Singleton);
         Container.Collection.Append<IQueryMatcher, HasUnPushedChangesMatcher>(Lifestyle.Singleton);

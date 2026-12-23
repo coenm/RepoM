@@ -62,7 +62,7 @@ public class RepositoryActionClipboardCopyV1MapperTests
         _action.Text = text;
 
         // act
-        var result = await _sut.MapAsync(_action, _context, _repository).ToListAsync();
+        var result = await _sut.MapAsync(_action, _context, _repository).ToListAsync(TestContext.Current.CancellationToken);
 
         // assert
         await Verifier.Verify(result).IgnoreMembersWithType<IRepository>().UseTextForParameters(text);
@@ -78,7 +78,7 @@ public class RepositoryActionClipboardCopyV1MapperTests
         _action.Text = new Text();
 
         // act
-        var result = await _sut.MapAsync(_action, _context, _repository).ToListAsync();
+        var result = await _sut.MapAsync(_action, _context, _repository).ToListAsync(TestContext.Current.CancellationToken);
 
         // assert
         await Verifier.Verify(result).IgnoreMembersWithType<IRepository>().UseTextForParameters(name);

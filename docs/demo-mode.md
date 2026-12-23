@@ -14,7 +14,8 @@ For a published build, pass the startup DLL next to `RepoM.exe`.
 
 - The demo opens the real main window, repository cards and YAML context menus.
 - It stays open when it loses focus, has a taskbar entry, and closes normally. It does not register the tray icon or global hotkey.
-- Five fixed examples cover clean and dirty repositories, ahead/behind counts, missing upstream and a missing repository.
+- Seven fixed examples cover clean and dirty repositories, ahead/behind counts, missing upstream, a missing repository, and a repository with two worktrees.
+- Worktrees are enabled by default in a new demo profile. The Appearance menu toggle applies immediately and retains your choice across demo startups.
 - Searching, expanding cards, favorites and monitoring toggles use the normal UI. Favorites are kept in memory.
 - Scanning restores the examples, including after clearing the repository list.
 - Repository commands are explicitly logged as simulated: no Git command, terminal or editor is launched.

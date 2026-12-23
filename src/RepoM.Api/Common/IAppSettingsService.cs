@@ -23,6 +23,8 @@ public interface IAppSettingsService
 
     bool EnableAnimations { get; set; }
 
+    bool EnableWorktrees { get; set; }
+
     AutoFetchMode AutoFetchMode { get; set; }
 
     bool PruneOnFetch { get; set; }

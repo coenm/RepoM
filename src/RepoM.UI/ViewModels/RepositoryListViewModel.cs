@@ -6,7 +6,6 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
@@ -23,6 +22,9 @@ using RepoM.Core.Repositories.Model;
 
 public sealed class RepositoryListViewModel : INotifyPropertyChanged
 {
+    private static readonly PropertyChangedEventArgs _itemsSourceChangedArgs = new(nameof(ItemsSource));
+    private static readonly PropertyChangedEventArgs _selectedRepositoryChangedArgs = new(nameof(SelectedRepository));
+
     private readonly IRepositoryMonitorService _monitorService;
     private readonly ActionExecutor _executor;
     private readonly IUserMenuActionMenuFactory _userMenuActionMenuFactory;
@@ -51,6 +53,10 @@ public sealed class RepositoryListViewModel : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    public event EventHandler? FamilyVisibilityChanged;
+
+    internal void NotifyFamilyVisibilityChanged() => FamilyVisibilityChanged?.Invoke(this, EventArgs.Empty);
+
     public IEnumerable? ItemsSource
     {
         get => _itemsSource;
@@ -62,7 +68,7 @@ public sealed class RepositoryListViewModel : INotifyPropertyChanged
             }
 
             _itemsSource = value;
-            OnPropertyChanged();
+            PropertyChanged?.Invoke(this, _itemsSourceChangedArgs);
         }
     }
 
@@ -77,7 +83,7 @@ public sealed class RepositoryListViewModel : INotifyPropertyChanged
             }
 
             _selectedRepository = value;
-            OnPropertyChanged();
+            PropertyChanged?.Invoke(this, _selectedRepositoryChangedArgs);
         }
     }
 
@@ -86,9 +92,10 @@ public sealed class RepositoryListViewModel : INotifyPropertyChanged
     // Configurable via app settings; how long the mouse must hover before the menu is prefetched.
     public TimeSpan MenuPrefetchHoverDelay { get; set; } = TimeSpan.Zero;
 
-    internal Task<IReadOnlyList<IRepositoryMenuEntryViewModel>> CreateContextMenuEntriesAsync(CancellationToken cancellationToken)
+    internal Task<IReadOnlyList<IRepositoryMenuEntryViewModel>> CreateContextMenuEntriesAsync(CancellationToken cancellationToken,
+        RepositoryViewModel? repository = null)
     {
-        if (SelectedRepository is not RepositoryViewModel selectedRepository)
+        if ((repository ?? SelectedRepository) is not RepositoryViewModel selectedRepository)
         {
             return Task.FromResult<IReadOnlyList<IRepositoryMenuEntryViewModel>>([]);
         }
@@ -411,11 +418,6 @@ public sealed class RepositoryListViewModel : INotifyPropertyChanged
         {
             selectedRepository.IsSynchronizing = synchronizing;
         }
-    }
-
-    private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
-    {
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
 }
 

@@ -6,10 +6,13 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
-using System.Runtime.CompilerServices;
 
 public sealed class WorktreePreviewViewModel : INotifyPropertyChanged
 {
+    private static readonly PropertyChangedEventArgs _enableAnimationsChangedArgs = new(nameof(EnableAnimations));
+    private static readonly PropertyChangedEventArgs _filterChangedArgs = new(nameof(Filter));
+    private static readonly PropertyChangedEventArgs _isEmptyChangedArgs = new(nameof(IsEmpty));
+
     private string _filter = string.Empty;
     private bool _enableAnimations = true;
 
@@ -19,17 +22,17 @@ public sealed class WorktreePreviewViewModel : INotifyPropertyChanged
         // XamlWriter needs public collection types for bound tag lists, not compiler-generated read-only arrays.
         Families =
         [
-            new(new("RepoM", "main", @"C:\dev\RepoM", "\u21910 \u21930  |  ~2", isFavorite: true) { Tags = new[] { "github", "csharp", "work" } },
+            new(new("RepoM", "main", @"C:\dev\RepoM", "\u21910 \u21930  |  ~2", isFavorite: true) { Tags = CreateTags("github", "csharp", "work"), },
             [
-                new("feature-login", "feature/login", @"C:\dev\RepoM.worktrees\feature-login", "\u21912 \u21930  |  +1 ~3", isWorktree: true) { Tags = new[] { "csharp", "authentication" } },
-                new("hotfix", "hotfix/crash", @"C:\dev\RepoM.worktrees\hotfix", "\u21910 \u21931", isWorktree: true, isFavorite: true) { Tags = new[] { "csharp", "urgent" } },
+                new("feature-login", "feature/login", @"C:\dev\RepoM.worktrees\feature-login", "\u21912 \u21930  |  +1 ~3", isWorktree: true) { Tags = CreateTags("csharp", "authentication"), },
+                new("hotfix", "hotfix/crash", @"C:\dev\RepoM.worktrees\hotfix", "\u21910 \u21931", isWorktree: true, isFavorite: true) { Tags = CreateTags("csharp", "urgent"), },
             ]),
-            new(new("Payments.Api", "develop", @"C:\dev\Payments.Api", "\u21910 \u21930") { Tags = new[] { "work", "backend" } },
+            new(new("Payments.Api", "develop", @"C:\dev\Payments.Api", "\u21910 \u21930") { Tags = CreateTags("work", "backend"), },
             [
-                new("retry-policy", "feature/retry-policy", @"C:\dev\Payments.worktrees\retry-policy", "\u21911 \u21930  |  ~4", isWorktree: true) { Tags = new[] { "backend", "resilience" } },
-                new("release", "release/2.4", @"C:\dev\Payments.worktrees\release", "\u21910 \u21930", isWorktree: true) { Tags = new[] { "backend", "release" } },
+                new("retry-policy", "feature/retry-policy", @"C:\dev\Payments.worktrees\retry-policy", "\u21911 \u21930  |  ~4", isWorktree: true) { Tags = CreateTags("backend", "resilience"), },
+                new("release", "release/2.4", @"C:\dev\Payments.worktrees\release", "\u21910 \u21930", isWorktree: true) { Tags = CreateTags("backend", "release"), },
             ]),
-            new(new("Toolbox", "main", @"C:\dev\Toolbox", "\u21910 \u21930") { Tags = new[] { "personal", "tools" } }, []),
+            new(new("Toolbox", "main", @"C:\dev\Toolbox", "\u21910 \u21930") { Tags = CreateTags("personal", "tools"), }, []),
         ];
 
         foreach (WorktreePreviewFamily family in Families)
@@ -65,7 +68,7 @@ public sealed class WorktreePreviewViewModel : INotifyPropertyChanged
             }
 
             _enableAnimations = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EnableAnimations)));
+            PropertyChanged?.Invoke(this, _enableAnimationsChangedArgs);
         }
     }
 
@@ -81,7 +84,7 @@ public sealed class WorktreePreviewViewModel : INotifyPropertyChanged
 
             _filter = value;
             Refresh();
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Filter)));
+            PropertyChanged?.Invoke(this, _filterChangedArgs);
         }
     }
 
@@ -92,27 +95,17 @@ public sealed class WorktreePreviewViewModel : INotifyPropertyChanged
         var entries = new List<WorktreePreviewEntry>();
         foreach (WorktreePreviewFamily family in Families)
         {
-            WorktreePreviewEntry[] children = family.Worktrees.Where(entry => entry.Matches(query)).ToArray();
-            var primaryMatches = family.Primary.Matches(query);
-            family.Primary.SetFilterState(isFiltering, !primaryMatches && children.Length > 0, children.Length > 0);
-            foreach (WorktreePreviewEntry worktree in family.Worktrees)
-            {
-                worktree.SetFilterState(isFiltering, false, false);
-            }
-
-            if (!primaryMatches && children.Length == 0)
-            {
-                continue;
-            }
-
-            entries.Add(family.Primary);
-            if (family.Primary.AreWorktreesVisible)
-            {
-                entries.AddRange(children);
-            }
+            RefreshFamily(family, query, isFiltering, entries);
         }
 
         // Keep surviving rows selected and focused when their children are shown or hidden.
+        UpdateVisibleEntries(entries);
+
+        PropertyChanged?.Invoke(this, _isEmptyChangedArgs);
+    }
+
+    private void UpdateVisibleEntries(List<WorktreePreviewEntry> entries)
+    {
         for (var index = VisibleEntries.Count - 1; index >= 0; index--)
         {
             if (!entries.Contains(VisibleEntries[index]))
@@ -128,8 +121,33 @@ public sealed class WorktreePreviewViewModel : INotifyPropertyChanged
                 VisibleEntries.Insert(index, entries[index]);
             }
         }
+    }
 
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsEmpty)));
+    private static void RefreshFamily(WorktreePreviewFamily family, string query, bool isFiltering, List<WorktreePreviewEntry> entries)
+    {
+        WorktreePreviewEntry[] children = family.Worktrees.Where(entry => entry.Matches(query)).ToArray();
+        var primaryMatches = family.Primary.Matches(query);
+        family.Primary.SetFilterState(isFiltering, !primaryMatches && children.Length > 0, children.Length > 0);
+        foreach (WorktreePreviewEntry worktree in family.Worktrees)
+        {
+            worktree.SetFilterState(isFiltering, false, false);
+        }
+
+        if (!primaryMatches && children.Length == 0)
+        {
+            return;
+        }
+
+        entries.Add(family.Primary);
+        if (family.Primary.AreWorktreesVisible)
+        {
+            entries.AddRange(children);
+        }
+    }
+
+    private static string[] CreateTags(params string[] tags)
+    {
+        return tags;
     }
 }
 
@@ -159,6 +177,14 @@ public enum WorktreePreviewDisplayMode
 
 public sealed class WorktreePreviewEntry : INotifyPropertyChanged
 {
+    private static readonly PropertyChangedEventArgs _displayModeChangedArgs = new(nameof(DisplayMode));
+    private static readonly PropertyChangedEventArgs _isFavoriteChangedArgs = new(nameof(IsFavorite));
+    private static readonly PropertyChangedEventArgs _isContextOnlyChangedArgs = new(nameof(IsContextOnly));
+    private static readonly PropertyChangedEventArgs _canChangeDisplayModeChangedArgs = new(nameof(CanChangeDisplayMode));
+    private static readonly PropertyChangedEventArgs _displayedModeChangedArgs = new(nameof(DisplayedMode));
+    private static readonly PropertyChangedEventArgs _areDetailsVisibleChangedArgs = new(nameof(AreDetailsVisible));
+    private static readonly PropertyChangedEventArgs _areWorktreesVisibleChangedArgs = new(nameof(AreWorktreesVisible));
+
     private WorktreePreviewDisplayMode _displayMode = WorktreePreviewDisplayMode.Extended;
     private bool _isFavorite;
     private bool _isFiltering;
@@ -223,7 +249,7 @@ public sealed class WorktreePreviewEntry : INotifyPropertyChanged
             }
 
             _displayMode = value;
-            OnPropertyChanged();
+            OnPropertyChanged(_displayModeChangedArgs);
             NotifyDisplayedMode();
         }
     }
@@ -254,7 +280,7 @@ public sealed class WorktreePreviewEntry : INotifyPropertyChanged
             }
 
             _isFavorite = value;
-            OnPropertyChanged();
+            OnPropertyChanged(_isFavoriteChangedArgs);
         }
     }
 
@@ -271,20 +297,20 @@ public sealed class WorktreePreviewEntry : INotifyPropertyChanged
         _isFiltering = isFiltering;
         _isContextOnly = isContextOnly;
         _hasMatchingChildren = hasMatchingChildren;
-        OnPropertyChanged(nameof(IsContextOnly));
-        OnPropertyChanged(nameof(CanChangeDisplayMode));
+        OnPropertyChanged(_isContextOnlyChangedArgs);
+        OnPropertyChanged(_canChangeDisplayModeChangedArgs);
         NotifyDisplayedMode();
     }
 
     private void NotifyDisplayedMode()
     {
-        OnPropertyChanged(nameof(DisplayedMode));
-        OnPropertyChanged(nameof(AreDetailsVisible));
-        OnPropertyChanged(nameof(AreWorktreesVisible));
+        OnPropertyChanged(_displayedModeChangedArgs);
+        OnPropertyChanged(_areDetailsVisibleChangedArgs);
+        OnPropertyChanged(_areWorktreesVisibleChangedArgs);
     }
 
-    private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+    private void OnPropertyChanged(PropertyChangedEventArgs args)
     {
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        PropertyChanged?.Invoke(this, args);
     }
 }

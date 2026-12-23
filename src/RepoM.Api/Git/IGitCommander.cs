@@ -9,6 +9,8 @@ public interface IGitCommander
 {
     Task<string> CommandAsync(string workingDirectory, CancellationToken cancellationToken, params string[] command);
 
+    Task<string> CommandInGitDirectoryAsync(string gitDirectory, CancellationToken cancellationToken, params string[] command);
+
     string Command(IRepository repository, params string[] command);
 
     void CommandNoisy(IRepository repository, params string[] command);

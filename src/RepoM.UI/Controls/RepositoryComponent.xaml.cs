@@ -131,6 +131,30 @@ public partial class RepositoryComponent : UserControl
         }
     }
 
+    private void Worktrees_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is RepositoryViewModel vm && !vm.IsFamilyFiltering)
+        {
+            vm.AreWorktreesExpanded = !vm.AreWorktreesExpanded;
+            var list = FindAncestor<RepositoryList>(this);
+            list?.NotifyFamilyVisibilityChanged();
+            if (vm.AreWorktreesExpanded) list?.AnimateFamilyExpansion(vm);
+        }
+
+        e.Handled = true;
+    }
+
+    private void ShowAllWorktrees_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is RepositoryViewModel vm)
+        {
+            vm.ShowAllWorktrees = !vm.ShowAllWorktrees;
+            FindAncestor<RepositoryList>(this)?.NotifyFamilyVisibilityChanged();
+        }
+
+        e.Handled = true;
+    }
+
     private void MonitoringToggle_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: RepositoryViewModel vm })

@@ -123,6 +123,8 @@ internal class RepositoryFilteringManager : IRepositoryFilteringManager
 
     public string SelectedFilterKey { get; private set; } = string.Empty;
 
+    public bool HasConfiguredFilter => PreFilter is not TrueQuery || AlwaysVisibleFilter != null;
+
     public IReadOnlyList<string> QueryParserKeys => _repositoryComparerKeys;
 
     public IReadOnlyList<string> FilterKeys => _preFilterKeys;

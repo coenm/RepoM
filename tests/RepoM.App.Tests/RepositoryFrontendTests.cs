@@ -21,7 +21,9 @@ using System.Windows.Threading;
 using System.Windows.Input;
 using AwesomeAssertions;
 using FakeItEasy;
+using RepoM.ActionMenu.Interface.UserInterface;
 using Meziantou.Xunit.v3;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using RepoM.Api.Common;
 using RepoM.Api.Git;
@@ -58,6 +60,262 @@ public class RepositoryFrontendTests
     }
 
     private Task RunOnWpfDispatcherAsync(Func<Task> action) => _wpf.RunAsync(action);
+
+    [WpfTheory]
+    [InlineData("Dark")]
+    [InlineData("Light")]
+    public Task RepositoryList_ShouldKeepScrolledWorktreeParentVisibleAndOpenItsMenu(string theme)
+    {
+        return RunOnWpfDispatcherAsync(async () =>
+        {
+            var favorites = A.Fake<IFavoriteService>();
+            var monitoring = new RepositoryMonitoringStateService();
+            var items = new List<RepositoryViewModel>();
+            RepositoryViewModel Create(string name, RepositoryViewModel? primary = null)
+            {
+                var info = new RepositoryInfo
+                {
+                    Name = name, Path = $@"C:\repos\{name}", SafePath = $"C:/repos/{name}",
+                    CurrentBranch = "main", Tags = ["work"],
+                    WorktreePrimaryPath = primary?.Path,
+                };
+                var repository = new RepositoryViewModel(info, favorites, monitoring, monitoring);
+                items.Add(repository);
+                return repository;
+            }
+
+            var firstParent = Create("first");
+            var firstChild = Create("feature", firstParent);
+            var secondChild = Create("hotfix", firstParent);
+            firstParent.RepositoryInfo.WorktreePaths = [firstChild.Path, secondChild.Path];
+            var secondParent = Create("second");
+            var thirdChild = Create("other-feature", secondParent);
+            secondParent.RepositoryInfo.WorktreePaths = [thirdChild.Path];
+            for (int index = 0; index < 8; index++)
+            {
+                Create($"standalone-{index}");
+            }
+
+            var monitor = A.Fake<IRepositoryMonitorService>();
+            var factory = A.Fake<IUserMenuActionMenuFactory>();
+            A.CallTo(() => factory.CreateMenuAsync(A<RepoM.Core.Plugin.Repository.IRepository>._))
+                .Returns(MenuEntries());
+            var model = new RepositoryListViewModel(monitor,
+                new ActionExecutor(new SimpleInjector.Container(), NullLogger.Instance), factory,
+                NullLogger.Instance, A.Fake<ICommand>())
+            {
+                ItemsSource = items,
+                MenuPrefetchHoverDelay = TimeSpan.FromMilliseconds(-1),
+            };
+            var repositories = new RepositoryList();
+            repositories.Initialize(model);
+            foreach (var resource in new[] { $"Themes/Theme.{theme}.xaml", "Themes/RepositoryStyles.xaml", "i18n/en-us.xaml" })
+            {
+                repositories.Resources.MergedDictionaries.Add(new ResourceDictionary
+                {
+                    Source = new Uri($"/RepoM.UI;component/{resource}", UriKind.Relative),
+                });
+            }
+
+            var window = new Window { Content = repositories, Width = 400, Height = 300 };
+            Appearance.SetEnableAnimations(window, false);
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                var list = GetComponentInWindow<ListBox>(repositories, "lstRepositories"); 
+                var scroll = FindChild<ScrollViewer>(list);
+                var header = GetComponentInWindow<Border>(repositories, "StickyRepositoryHeader");
+                await ScrollToAsync(0);
+                header.Visibility.Should().Be(Visibility.Collapsed);
+
+                var thumb = FindChild<Thumb>(FindChild<ScrollBar>(list));
+                double listHeightWithoutHeader = list.ActualHeight;
+                thumb.RaiseEvent(new DragStartedEventArgs(0, 0) { RoutedEvent = Thumb.DragStartedEvent });
+                await ScrollToAsync(1);
+                header.Visibility.Should().Be(Visibility.Collapsed, "the viewport must stay unchanged while dragging");
+                list.ActualHeight.Should().Be(listHeightWithoutHeader);
+                thumb.RaiseEvent(new DragCompletedEventArgs(0, 0, false) { RoutedEvent = Thumb.DragCompletedEvent });
+                await ScrollToAsync(1);
+                header.Visibility.Should().Be(Visibility.Visible);
+                header.DataContext.Should().BeSameAs(firstParent);
+                header.ActualHeight.Should().Be(34);
+                var topRow = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(1);
+                topRow.TranslatePoint(new Point(), repositories).Y.Should().BeGreaterThanOrEqualTo(header.ActualHeight);
+
+                await ScrollToAsync(2);
+                header.DataContext.Should().BeSameAs(firstParent);
+                list.SelectedItem = secondChild;
+                GetComponentInWindow<ToggleButton>(repositories, "StickyFavoriteButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                A.CallTo(() => favorites.SetFavorite(firstParent.RepositoryInfo.SafePath, true)).MustHaveHappenedOnceExactly();
+
+                header.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+                {
+                    RoutedEvent = UIElement.MouseLeftButtonUpEvent,
+                });
+                var menu = GetComponentInWindow<ContextMenu>(repositories, "mnuStickyRepositoryContext");
+                for (int attempt = 0; !menu.IsOpen && attempt < 100; attempt++)
+                {
+                    await Task.Delay(20);
+                }
+                menu.IsOpen.Should().BeTrue();
+                menu.Items.Cast<object>().Should().ContainSingle()
+                    .Which.Should().BeOfType<AcrylicMenuItem>().Which.Header.Should().Be("Open");
+                A.CallTo(() => monitor.RefreshRepositoryAsync(firstParent.Path, A<CancellationToken>._))
+                    .MustHaveHappenedOnceExactly();
+                scroll.VerticalOffset.Should().Be(2);
+                list.SelectedItem.Should().BeSameAs(secondChild);
+                repositories.CloseContextMenu();
+
+                var childMenu = GetComponentInWindow<ContextMenu>(repositories, "mnuRepositoryContext");
+                (await repositories.OpenContextMenuAsync(childMenu, list, PlacementMode.MousePoint)).Should().BeTrue();
+                childMenu.Items.Cast<object>().Should().ContainSingle()
+                    .Which.Should().BeOfType<AcrylicMenuItem>().Which.Header.Should().Be("Open");
+                repositories.CloseContextMenu();
+
+                await ScrollToAsync(3);
+                header.Visibility.Should().Be(Visibility.Collapsed);
+                await ScrollToAsync(4);
+                header.DataContext.Should().BeSameAs(secondParent);
+                header.Visibility.Should().Be(Visibility.Visible);
+
+                double listHeightWithHeader = list.ActualHeight;
+                thumb.RaiseEvent(new DragStartedEventArgs(0, 0) { RoutedEvent = Thumb.DragStartedEvent });
+                await ScrollToAsync(1);
+                header.DataContext.Should().BeSameAs(secondParent, "the header is frozen even when dragging into another family");
+                list.ActualHeight.Should().Be(listHeightWithHeader);
+                await ScrollToAsync(0);
+                header.Visibility.Should().Be(Visibility.Visible, "an existing header stays in place while dragging");
+                header.DataContext.Should().BeSameAs(secondParent);
+                list.ActualHeight.Should().Be(listHeightWithHeader);
+                thumb.RaiseEvent(new DragCompletedEventArgs(0, 0, true) { RoutedEvent = Thumb.DragCompletedEvent });
+                await ScrollToAsync(0);
+                header.Visibility.Should().Be(Visibility.Collapsed, "a cancelled drag also restores normal header updates");
+
+                model.ItemsSource = Array.Empty<RepositoryViewModel>();
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                header.Visibility.Should().Be(Visibility.Collapsed);
+                header.DataContext.Should().BeNull();
+
+                async Task ScrollToAsync(int index)
+                {
+                    scroll.ScrollToVerticalOffset(index);
+                    window.UpdateLayout();
+                    await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                    window.UpdateLayout();
+                    await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                }
+            }
+            finally
+            {
+                window.Close();
+                foreach (var item in items)
+                {
+                    item.Dispose();
+                }
+            }
+
+            async IAsyncEnumerable<UserInterfaceRepositoryActionBase> MenuEntries()
+            {
+                await Task.Yield();
+                yield return new UserInterfaceRepositoryAction("Open", firstParent.Repository);
+            }
+        });
+    }
+
+    [WpfTheory]
+    [InlineData("Dark")]
+    [InlineData("Light")]
+    public Task RepositoryList_ShouldScrollByWholeItemsWithDifferentHeights(string theme)
+    {
+        return RunOnWpfDispatcherAsync(() =>
+        {
+            var repositories = new RepositoryList();
+            foreach (var resource in new[] { $"Themes/Theme.{theme}.xaml", "Themes/RepositoryStyles.xaml" })
+            {
+                repositories.Resources.MergedDictionaries.Add(new ResourceDictionary
+                {
+                    Source = new Uri($"/RepoM.UI;component/{resource}", UriKind.Relative),
+                });
+            }
+
+            var list = GetComponentInWindow<ListBox>(repositories, "lstRepositories");
+            for (int index = 0; index < 12; index++)
+            {
+                list.Items.Add(new ListBoxItem
+                {
+                    Content = new Border(),
+                    Height = index % 2 == 0 ? 60 : 110,
+                });
+            }
+
+            var window = new Window { Content = repositories, Width = 400, Height = 300, };
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                var scroll = FindChild<ScrollViewer>(list);
+                scroll.LineDown();
+                window.UpdateLayout();
+
+                scroll.VerticalOffset.Should().Be(1);
+                var topRow = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(1);
+                topRow.TranslatePoint(new Point(), FindChild<ScrollContentPresenter>(list)).Y.Should().BeGreaterThanOrEqualTo(0);
+
+                scroll.ScrollToVerticalOffset(2.5);
+                window.UpdateLayout();
+                scroll.VerticalOffset.Should().Be(2);
+                topRow = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(2);
+                topRow.TranslatePoint(new Point(), FindChild<ScrollContentPresenter>(list)).Y.Should().BeGreaterThanOrEqualTo(0);
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            return Task.CompletedTask;
+        });
+    }
+
+    [WpfTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task MainWindow_ScanMenu_ShouldObserveAndLogScanFailures(bool clear)
+    {
+        return RunOnWpfDispatcherAsync(() =>
+        {
+            using var store = new RepositoryStore();
+            var monitor = A.Fake<IRepositoryMonitorService>();
+            A.CallTo(() => monitor.IsScanning).Returns(Observable.Return(false));
+            var failure = new IOException("Git worktree scan failed");
+            A.CallTo(() => monitor.ScanAsync(A<CancellationToken>._)).Returns(Task.FromException(failure));
+            var logger = A.Fake<ILogger>();
+            var window = new MainWindow(monitor, store,
+                A.Fake<IFavoriteService>(), A.Fake<IRepositoryMonitoringService>(), A.Fake<IRepositoryMonitoringEvents>(),
+                A.Fake<IRepositoryIgnoreStore>(), A.Fake<IAppSettingsService>(), A.Fake<ITranslationService>(),
+                A.Fake<IAppDataPathProvider>(), new MockFileSystem(), new ActionExecutor(new SimpleInjector.Container(), NullLogger.Instance),
+                CreateOrdering(), A.Fake<IThreadDispatcher>(), CreateFiltering(), A.Fake<IQuickFilterService>(),
+                [A.Fake<INamedQueryParser>()], A.Fake<IModuleManager>(), logger,
+                A.Fake<IUserMenuActionMenuFactory>(), new ApplicationPresentation(), A.Fake<IRepositoryMatcher>(), new ApplicationUpdate());
+            try
+            {
+                var scanMenu = GetComponentInWindow<MenuItem>(window, "ScanMenuItem");
+                var menu = clear ? (MenuItem)((MenuItem)scanMenu.Parent).Items[1] : scanMenu;
+
+                menu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+
+                Fake.GetCalls(logger).Should().Contain(call => call.Method.Name == nameof(ILogger.Log)
+                    && Equals(call.Arguments[0], LogLevel.Error) && ReferenceEquals(call.Arguments[3], failure));
+                A.CallTo(() => monitor.ScanAsync(A<CancellationToken>._)).MustHaveHappenedOnceExactly();
+            }
+            finally
+            {
+                window.Shutdown();
+            }
+
+            return Task.CompletedTask;
+        });
+    }
 
     [WpfFact]
     public Task ContextMenu_ShouldHandleControlWithoutWindowAndMergeWindowResourcesWhenAttached()
@@ -104,7 +362,7 @@ public class RepositoryFrontendTests
     [WpfFact]
     public async Task XamlPngComparer_ShouldAllowSmallRenderingNoiseButRejectVisibleChanges()
     {
-        byte[] referencePixels = Enumerable.Repeat((byte)128, 100 * 100 * 4).ToArray();
+        byte[] referencePixels = [.. Enumerable.Repeat((byte)128, 100 * 100 * 4),];
         for (int offset = 3; offset < referencePixels.Length; offset += 4)
         {
             referencePixels[offset] = 255;
@@ -148,15 +406,15 @@ public class RepositoryFrontendTests
         scrollbar.UpdateLayout();
         scrollbar.ApplyTemplate();
 
-        scrollbar.Width.Should().Be(12);
+        scrollbar.Width.Should().Be(8);
         var track = (Track)scrollbar.Template.FindName("PART_Track", scrollbar);
         track.DecreaseRepeatButton.Opacity.Should().Be(0);
         track.IncreaseRepeatButton.Opacity.Should().Be(0);
-        var thumb = (Thumb)track.Thumb;
+        var thumb = track.Thumb;
         thumb.ApplyTemplate();
         var surface = (Border)thumb.Template.FindName("thumbSurface", thumb);
-        surface.CornerRadius.Should().Be(new CornerRadius(4));
-        surface.Margin.Should().Be(new Thickness(3));
+        surface.CornerRadius.Should().Be(new CornerRadius(2));
+        surface.Margin.Should().Be(new Thickness(2));
         surface.Background.Should().BeSameAs(scrollbar.FindResource("RepositoryScrollBarThumb"));
     }
 
@@ -182,7 +440,7 @@ public class RepositoryFrontendTests
     public void QuickFilter_ShouldUseThemeColorsAndPreserveBuiltInSymbols(string theme, string filterLabel, bool active, bool inverse)
     {
         var bar = new QuickFilterBar();
-        var items = (ItemsControl)bar.FindName("quickFilterItemsControl");
+        var items = GetComponentInWindow<ItemsControl>(bar, "quickFilterItemsControl");
         var presenter = new ContentPresenter
         {
             ContentTemplate = items.ItemTemplate,
@@ -229,15 +487,22 @@ public class RepositoryFrontendTests
                 ((SolidColorBrush)border.BorderBrush).Color.A.Should().Be(0);
             }
 
-            var foreground = filterLabel == "\u2605" ? "PreviewFavorite"
-                : !active ? "PreviewMutedForeground"
-                : inverse ? "QuickFilterInverseForeground" : "PreviewForeground";
+            var foreground = (filterLabel, active, inverse) switch
+            {
+                ("\u2605", _, _) => "PreviewFavorite",
+                (_, false, _) => "PreviewMutedForeground",
+                (_, true, true) => "QuickFilterInverseForeground",
+                _ => "PreviewForeground",
+            };
             label.Foreground.Should().BeSameAs(presenter.FindResource(foreground));
         }
 
-        var expectedBackground = active
-            ? inverse ? "QuickFilterInverseBackground" : "QuickFilterSelectedBackground"
-            : "PreviewTagBackground";
+        var expectedBackground = (active, inverse) switch
+        {
+            (false, _) => "PreviewTagBackground",
+            (true, true) => "QuickFilterInverseBackground",
+            _ => "QuickFilterSelectedBackground",
+        };
         border.Background.Should().BeSameAs(presenter.FindResource(expectedBackground));
     }
 
@@ -277,7 +542,7 @@ public class RepositoryFrontendTests
             list.SelectedItem = firstRow;
             firstRow.IsSelected.Should().BeTrue();
 
-            var arrow = (Button)secondComponent.FindName("DisplayModeButton");
+            var arrow = GetComponentInWindow<Button>(secondComponent, "DisplayModeButton");
             arrow.Focus().Should().BeTrue();
             arrow.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             second.IsExpanded.Should().Be(!initiallyExpanded);
@@ -287,7 +552,7 @@ public class RepositoryFrontendTests
             list.SelectedItem.Should().BeSameAs(secondRow);
             list.SelectedItems.Count.Should().Be(1);
 
-            var favorite = (ToggleButton)firstComponent.FindName("FavoriteButton");
+            var favorite = GetComponentInWindow<ToggleButton>(firstComponent, "FavoriteButton");
             favorite.Focus().Should().BeTrue();
             secondRow.IsSelected.Should().BeFalse();
             secondRow.IsKeyboardFocusWithin.Should().BeFalse();
@@ -309,7 +574,7 @@ public class RepositoryFrontendTests
             A.Fake<IFavoriteService>(), monitoring, monitoring);
         var component = new RepositoryComponent();
         var row = new ListBoxItem { DataContext = repository, Content = component };
-        foreach (var resource in new[] { $"Themes/Theme.{theme}.xaml", "Themes/RepositoryStyles.xaml" })
+        foreach (var resource in new[] { $"Themes/Theme.{theme}.xaml", "Themes/RepositoryStyles.xaml", })
         {
             row.Resources.MergedDictionaries.Add(new ResourceDictionary
             {
@@ -322,7 +587,7 @@ public class RepositoryFrontendTests
         row.Arrange(new Rect(0, 0, 320, row.DesiredSize.Height));
         row.UpdateLayout();
         var card = (Border)row.Template.FindName("card", row);
-        var cornerButton = (ToggleButton)component.FindName("MonitoringButton");
+        var cornerButton = GetComponentInWindow<ToggleButton>(component, "MonitoringButton");
         cornerButton.TranslatePoint(new Point(cornerButton.ActualWidth, 0), card)
             .Should().Be(new Point(card.ActualWidth, 0));
         var corner = (System.Windows.Shapes.Path)cornerButton.Template.FindName("corner", cornerButton);
@@ -362,7 +627,7 @@ public class RepositoryFrontendTests
             IsExpanded = false,
         };
         var component = new RepositoryComponent { DataContext = repository };
-        foreach (var resource in new[] { $"Themes/Theme.{theme}.xaml", "Themes/RepositoryStyles.xaml", "i18n/en-us.xaml" })
+        foreach (var resource in new[] { $"Themes/Theme.{theme}.xaml", "Themes/RepositoryStyles.xaml", "i18n/en-us.xaml", })
         {
             component.Resources.MergedDictionaries.Add(new ResourceDictionary
             {
@@ -378,14 +643,14 @@ public class RepositoryFrontendTests
         }
 
         Layout();
-        var branch = (Run)component.FindName("CompactBranch");
-        var heading = (TextBlock)component.FindName("CompactHeading");
-        var ahead = (TextBlock)component.FindName("CompactAhead");
-        var behind = (TextBlock)component.FindName("CompactBehind");
-        var dirty = (TextBlock)component.FindName("CompactDirty");
-        var indicators = (StackPanel)component.FindName("CompactStatus");
-        var favorite = (ToggleButton)component.FindName("FavoriteButton");
-        var radar = (ToggleButton)component.FindName("MonitoringButton");
+        var branch = GetComponentInWindow<Run>(component, "CompactBranch");
+        var heading = GetComponentInWindow<TextBlock>(component, "CompactHeading");
+        var ahead = GetComponentInWindow<TextBlock>(component, "CompactAhead");
+        var behind = GetComponentInWindow<TextBlock>(component, "CompactBehind");
+        var dirty = GetComponentInWindow<TextBlock>(component, "CompactDirty");
+        var indicators = GetComponentInWindow<StackPanel>(component, "CompactStatus");
+        var favorite = GetComponentInWindow<ToggleButton>(component, "FavoriteButton");
+        var radar = GetComponentInWindow<ToggleButton>(component, "MonitoringButton");
         radar.Visibility.Should().Be(Visibility.Visible);
         radar.IsChecked.Should().BeFalse();
         radar.TranslatePoint(new Point(radar.ActualWidth, 0), component).X.Should()
@@ -414,7 +679,7 @@ public class RepositoryFrontendTests
         indicators.ActualWidth.Should().BeApproximately(indicators.DesiredSize.Width, 0.1);
         var rightEdge = indicators.TranslatePoint(new Point(indicators.ActualWidth, 0), component).X;
         rightEdge.Should().BeLessThanOrEqualTo(favorite.TranslatePoint(new Point(), component).X);
-        ((StackPanel)component.FindName("EntryDetails")).Visibility.Should().Be(Visibility.Collapsed);
+        GetComponentInWindow<StackPanel>(component, "EntryDetails").Visibility.Should().Be(Visibility.Collapsed);
         double compactHeight = component.ActualHeight;
 
         repository.Update(CompactRepositoryInfo(0, 0, 0));
@@ -422,19 +687,19 @@ public class RepositoryFrontendTests
         ahead.Visibility.Should().Be(Visibility.Collapsed);
         behind.Visibility.Should().Be(Visibility.Collapsed);
         dirty.Visibility.Should().Be(Visibility.Collapsed);
-        ((TextBlock)component.FindName("CompactUnknown")).Visibility.Should().Be(Visibility.Collapsed);
-        ((TextBlock)component.FindName("CompactNoUpstream")).Visibility.Should().Be(Visibility.Collapsed);
+        GetComponentInWindow<TextBlock>(component, "CompactUnknown").Visibility.Should().Be(Visibility.Collapsed);
+        GetComponentInWindow<TextBlock>(component, "CompactNoUpstream").Visibility.Should().Be(Visibility.Collapsed);
 
         RepositoryInfo unknown = CompactRepositoryInfo(0, 0, 0);
         unknown.LocalModified = null;
         repository.Update(unknown);
         Layout();
-        ((TextBlock)component.FindName("CompactUnknown")).Visibility.Should().Be(Visibility.Visible);
+        GetComponentInWindow<TextBlock>(component, "CompactUnknown").Visibility.Should().Be(Visibility.Visible);
         RepositoryInfo noUpstream = CompactRepositoryInfo(0, 0, 0);
         noUpstream.CurrentBranchHasUpstream = false;
         repository.Update(noUpstream);
         Layout();
-        ((TextBlock)component.FindName("CompactNoUpstream")).Visibility.Should().Be(Visibility.Visible);
+        GetComponentInWindow<TextBlock>(component, "CompactNoUpstream").Visibility.Should().Be(Visibility.Visible);
 
         repository.IsExpanded = true;
         repository.Update(CompactRepositoryInfo(2, 3, 1));
@@ -454,7 +719,7 @@ public class RepositoryFrontendTests
         indicators.TranslatePoint(new Point(indicators.ActualWidth, 0), component).X
             .Should().BeLessThanOrEqualTo(favorite.TranslatePoint(new Point(), component).X);
         heading.Visibility.Should().Be(Visibility.Collapsed);
-        ((StackPanel)component.FindName("EntryDetails")).Visibility.Should().Be(Visibility.Visible);
+        GetComponentInWindow<StackPanel>(component, "EntryDetails").Visibility.Should().Be(Visibility.Visible);
         component.ActualHeight.Should().BeGreaterThan(compactHeight);
 
         repository.Update(CompactRepositoryInfo(0, 0, 0));
@@ -483,6 +748,131 @@ public class RepositoryFrontendTests
         encoder.Save(stream);
         stream.Position = 0;
         return stream;
+    }
+
+    [WpfFact]
+    public Task MainWindow_WorktreeFamily_ExpandsSeparatelyInBothThemes()
+    {
+        return RunOnWpfDispatcherAsync(async () =>
+        {
+            foreach (var theme in new[] { AppTheme.Dark, AppTheme.Light })
+            {
+                var settings = A.Fake<IAppSettingsService>();
+                A.CallTo(() => settings.EnableWorktrees).Returns(true);
+                A.CallTo(() => settings.Theme).Returns(theme);
+                var filtering = A.Fake<IRepositoryFilteringManager>();
+                A.CallTo(() => filtering.CreateFilterObservable(A<IObservable<string>>._))
+                    .ReturnsLazily(call => call.GetArgument<IObservable<string>>(0)!
+                        .Select(text => (Func<RepositoryViewModel, bool>)(item =>
+                            string.IsNullOrWhiteSpace(text) || item.Name.Contains(text, StringComparison.OrdinalIgnoreCase))));
+                using var store = new RepositoryStore();
+                var window = new MainWindow(RepositoryListViewModelTests.CreateMonitorService(), store,
+                    A.Fake<IFavoriteService>(), A.Fake<IRepositoryMonitoringService>(), A.Fake<IRepositoryMonitoringEvents>(),
+                    A.Fake<IRepositoryIgnoreStore>(), settings, A.Fake<ITranslationService>(),
+                    A.Fake<IAppDataPathProvider>(), new MockFileSystem(), new ActionExecutor(new SimpleInjector.Container(), NullLogger.Instance),
+                    CreateOrdering(), A.Fake<IThreadDispatcher>(), filtering, A.Fake<IQuickFilterService>(),
+                    [A.Fake<INamedQueryParser>()], A.Fake<IModuleManager>(), NullLogger.Instance,
+                    A.Fake<IUserMenuActionMenuFactory>(), new ApplicationPresentation(), A.Fake<IRepositoryMatcher>(), new ApplicationUpdate());
+                window.Resources.MergedDictionaries.Add(new ResourceDictionary
+                {
+                    Source = new Uri("/RepoM.UI;component/i18n/en-us.xaml", UriKind.Relative),
+                });
+                try
+                {
+                    window.SetReady();
+                    window.Show();
+                    store.AddOrUpdateRange([
+                        new RepositoryInfo { Name = "main", Path = @"C:\repos\main", SafePath = "C:/repos/main",
+                            WorktreePaths = [@"C:\repos\feature", @"C:\repos\other"] },
+                        new RepositoryInfo { Name = "feature", Path = @"C:\repos\feature", SafePath = "C:/repos/feature",
+                            WorktreePrimaryPath = @"C:\repos\main", WorktreePaths = [@"C:\repos\feature", @"C:\repos\other"] },
+                        new RepositoryInfo { Name = "other", Path = @"C:\repos\other", SafePath = "C:/repos/other",
+                            WorktreePrimaryPath = @"C:\repos\main", WorktreePaths = [@"C:\repos\feature", @"C:\repos\other"] },
+                    ]);
+                    var repositories = GetComponentInWindow<RepositoryList>(window, "repositoryList");
+                    var list = GetComponentInWindow<ListBox>(repositories, "lstRepositories");
+                    for (int attempt = 0; list.Items.Count != 3 && attempt < 100; attempt++)
+                    {
+                        await Task.Delay(50);
+                        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                    }
+
+                    list.Items.Count.Should().Be(3);
+                    window.UpdateLayout();
+                    var parent = (RepositoryViewModel)list.Items[0];
+                    var parentRow = list.ItemContainerGenerator.ContainerFromIndex(0).Should().BeOfType<ListBoxItem>().Which;
+                    var childRow = list.ItemContainerGenerator.ContainerFromIndex(1).Should().BeOfType<ListBoxItem>().Which;
+                    var parentComponent = FindChild<RepositoryComponent>(parentRow);
+                    childRow.Margin.Left.Should().Be(28);
+                    parentRow.Margin.Left.Should().Be(0);
+                    var scrollBar = FindChild<ScrollBar>(list);
+                    scrollBar.ActualWidth.Should().Be(8, "the scrollbar width stays reserved when nothing scrolls");
+                    FindChild<Thumb>(scrollBar).IsVisible.Should().BeFalse();
+                    GetComponentInWindow<Button>(parentComponent, "WorktreesButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    for (int attempt = 0; list.Items.Count != 1 && attempt < 100; attempt++)
+                    {
+                        await Task.Delay(20);
+                    }
+
+                    list.Items.Count.Should().Be(1);
+                    parent.IsExpanded.Should().BeTrue();
+                    parent.AreWorktreesExpanded.Should().BeFalse();
+
+                    GetComponentInWindow<TextBox>(window, "txtFilter").Text = "feature";
+                    for (int attempt = 0; list.Items.Count != 2 && attempt < 100; attempt++)
+                    {
+                        await Task.Delay(50);
+                    }
+
+                    list.Items.Count.Should().Be(2);
+                    parent.IsContextOnly.Should().BeTrue();
+                    var showAll = GetComponentInWindow<ToggleButton>(parentComponent, "ShowAllWorktreesButton");
+                    showAll.Visibility.Should().Be(Visibility.Visible);
+                    list.SelectedItem = list.Items[1];
+                    var menu = GetComponentInWindow<AcrylicContextMenu>(repositories, "mnuRepositoryContext");
+                    (await repositories.OpenContextMenuAsync(menu, list, PlacementMode.MousePoint)).Should().BeFalse();
+                    menu.Items.Count.Should().Be(0);
+                    showAll.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                    for (int attempt = 0; list.Items.Count != 3 && attempt < 100; attempt++)
+                    {
+                        await Task.Delay(20);
+                    }
+
+                    list.Items.Count.Should().Be(3);
+                    showAll.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                    for (int attempt = 0; list.Items.Count != 2 && attempt < 100; attempt++)
+                    {
+                        await Task.Delay(20);
+                    }
+
+                    list.Items.Count.Should().Be(2);
+                    GetComponentInWindow<TextBox>(window, "txtFilter").Text = string.Empty;
+                    for (int attempt = 0; list.Items.Count != 1 && attempt < 100; attempt++)
+                    {
+                        await Task.Delay(50);
+                    }
+
+                    list.Items.Count.Should().Be(1);
+                    parent.AreWorktreesExpanded.Should().BeFalse();
+                    Appearance.SetEnableAnimations(repositories, true);
+                    GetComponentInWindow<Button>(parentComponent, "WorktreesButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    for (int attempt = 0; list.Items.Count != 3 && attempt < 100; attempt++)
+                    {
+                        await Task.Delay(20);
+                    }
+
+                    await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+                    var expandedRow = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(1);
+                    expandedRow.HasAnimatedProperties.Should().BeTrue();
+                    Appearance.SetEnableAnimations(repositories, false);
+                    expandedRow.HasAnimatedProperties.Should().BeFalse();
+                }
+                finally
+                {
+                    window.Shutdown();
+                }
+            }
+        });
     }
 
     [WpfFact]
@@ -553,114 +943,151 @@ public class RepositoryFrontendTests
 
             try
             {
-            window.SetReady();
-            window.Show();
-            store.AddOrUpdate(new RepositoryInfo
-            {
-                Name = "Real repository",
-                Path = @"C:\Repos\Real",
-                SafePath = "C:/Repos/Real",
-                CurrentBranch = "main",
-                Branches = ["main"],
-                Tags = ["work"],
-                WasFound = true,
-            });
-            var repositories = (RepositoryList)window.FindName("repositoryList");
-            var list = (ListBox)repositories.FindName("lstRepositories");
-            for (int attempt = 0; list.Items.Count == 0 && attempt < 100; attempt++)
-            {
-                await Task.Delay(50);
+                window.SetReady();
+                window.Show();
+                store.AddOrUpdate(new RepositoryInfo
+                {
+                    Name = "Real repository",
+                    Path = @"C:\Repos\Real",
+                    SafePath = "C:/Repos/Real",
+                    CurrentBranch = "main",
+                    Branches = ["main",],
+                    Tags = ["work",],
+                    WasFound = true,
+                });
+                var repositories = GetComponentInWindow<RepositoryList>(window, "repositoryList");
+                var list = GetComponentInWindow<ListBox>(repositories, "lstRepositories");
+                for (int attempt = 0; list.Items.Count == 0 && attempt < 100; attempt++)
+                {
+                    await Task.Delay(50);
+                    await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                }
+
+                list.Items.Count.Should().Be(1);
+                var repository = (RepositoryViewModel)list.Items[0];
+                var row = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(0);
+                var component = FindChild<RepositoryComponent>(row);
+                // Consume any prefetch caused by the real mouse position when the window appeared.
+                list.SelectedItem = repository;
+                await ((RepositoryListViewModel)repositories.DataContext).CreateContextMenuEntriesAsync(CancellationToken.None);
+                int menuCallsBeforeHover = Fake.GetCalls(menuFactory).Count(call => call.Method.Name == nameof(IUserMenuActionMenuFactory.CreateMenuAsync));
+                ((Border)component.Content).RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseEnterEvent });
+                await Task.Delay(400);
+                Fake.GetCalls(menuFactory).Count(call => call.Method.Name == nameof(IUserMenuActionMenuFactory.CreateMenuAsync))
+                    .Should().BeGreaterThan(menuCallsBeforeHover);
+                var title = GetComponentInWindow<TextBlock>(component, "EntryName");
+                title.Text.Should().Be("Real repository");
+                var card = (Border)row.Template.FindName("card", row);
+                ((SolidColorBrush)card.Background).Color.R.Should().BeGreaterThan(200);
+                list.SelectedItem = repository;
+
+                var button = GetComponentInWindow<Button>(component, "DisplayModeButton");
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.UpdateLayout();
+                repository.IsExpanded.Should().BeFalse();
+                component.HasAnimatedProperties.Should().BeFalse();
+                GetComponentInWindow<StackPanel>(component, "EntryDetails").Visibility.Should().Be(Visibility.Collapsed);
+                double titleLeft = GetComponentInWindow<TextBlock>(component, "CompactHeading").TranslatePoint(new Point(), row).X;
+                double minimalHeight = component.ActualHeight;
+
+                var animations = GetComponentInWindow<MenuItem>(window, "AnimationsMenuItem");
+                animations.SetCurrentValue(MenuItem.IsCheckedProperty, true);
+                Appearance.GetEnableAnimations(component).Should().BeTrue();
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.UpdateLayout();
+                component.HasAnimatedProperties.Should().BeTrue();
+                title.TranslatePoint(new Point(), row).X.Should().Be(titleLeft);
+                for (int attempt = 0; component.HasAnimatedProperties && attempt < 100; attempt++)
+                {
+                    await Task.Delay(50);
+                }
+
+                window.UpdateLayout();
+                component.ActualHeight.Should().BeGreaterThan(minimalHeight);
+                component.HasAnimatedProperties.Should().BeFalse();
+                list.SelectedItem.Should().BeSameAs(repository);
+
+                GetComponentInWindow<ToggleButton>(component, "FavoriteButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                A.CallTo(() => favorites.SetFavorite("C:/Repos/Real", true)).MustHaveHappenedOnceExactly();
+                var monitoringButton = GetComponentInWindow<ToggleButton>(component, "MonitoringButton");
+                Keyboard.Focus(button);
+                var previousFocus = Keyboard.FocusedElement;
+                Keyboard.Focus(monitoringButton);
+                monitoringButton.IsKeyboardFocused.Should().BeFalse();
+                Keyboard.FocusedElement.Should().BeSameAs(previousFocus);
+                monitoringButton.IsTabStop.Should().BeFalse();
+                var monitoringCorner = (System.Windows.Shapes.Path)monitoringButton.Template.FindName("corner", monitoringButton);
+                monitoringCorner.Stroke.Should().BeNull("focus must not draw an outline around the triangle");
+                var tags = GetComponentInWindow<ItemsControl>(component, "Tags");
+                var tag = FindChild<Button>(tags.ItemContainerGenerator.ContainerFromIndex(0));
+                ((IInvokeProvider)new ButtonAutomationPeer(tag).GetPattern(PatternInterface.Invoke)).Invoke();
                 await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                A.CallTo(() => quickFilters.Add("work", A<IQuery>._)).MustHaveHappenedOnceExactly();
+
+                var hamburger = GetComponentInWindow<Button>(window, "MenuButton");
+                hamburger.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var menu = GetComponentInWindow<ContextMenu>(window, "SettingsMenu");
+                menu.IsOpen.Should().BeTrue();
+                var appearance = GetComponentInWindow<MenuItem>(window, "AppearanceMenuItem");
+                appearance.IsSubmenuOpen = true;
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                var dark = GetComponentInWindow<MenuItem>(window, "ThemeDarkMenuItem");
+                dark.SetCurrentValue(MenuItem.IsCheckedProperty, true);
+                menu.IsOpen.Should().BeFalse();
+                ((SolidColorBrush)window.Background).Color.R.Should().BeLessThan(100);
+                GetComponentInWindow<MenuItem>(window, "ThemeLightMenuItem").IsChecked.Should().BeFalse();
+                dark.SetCurrentValue(MenuItem.IsCheckedProperty, false);
+                dark.IsChecked.Should().BeTrue();
+                var system = GetComponentInWindow<MenuItem>(window, "ThemeSystemMenuItem");
+                system.SetCurrentValue(MenuItem.IsCheckedProperty, true);
+                system.IsChecked.Should().BeTrue();
+                dark.IsChecked.Should().BeFalse();
+                animations.SetCurrentValue(MenuItem.IsCheckedProperty, false);
+                Appearance.GetEnableAnimations(component).Should().BeFalse();
+
+                store.AddOrUpdateRange([
+                    new RepositoryInfo { Name = "Real repository", Path = repository.Path, SafePath = "C:/Repos/Real",
+                        WorktreePaths = [@"C:\Repos\feature",] },
+                    new RepositoryInfo { Name = "feature", Path = @"C:\Repos\feature", SafePath = "C:/Repos/feature",
+                        WorktreePrimaryPath = repository.Path, },
+                ]);
+                var worktrees = GetComponentInWindow<MenuItem>(window, "WorktreesMenuItem");
+                worktrees.IsChecked.Should().BeFalse();
+                worktrees.SetCurrentValue(MenuItem.IsCheckedProperty, true);
+                for (int attempt = 0; list.Items.Count != 2 && attempt < 100; attempt++)
+                {
+                    await Task.Delay(50);
+                    await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                }
+                list.Items.Count.Should().Be(2);
+                list.Items[0].Should().BeSameAs(repository);
+                new FileAppSettingsService(paths, files, NullLogger.Instance).EnableWorktrees.Should().BeTrue();
+                worktrees.SetCurrentValue(MenuItem.IsCheckedProperty, false);
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                list.Items.Count.Should().Be(1);
+
+                var reloaded = new FileAppSettingsService(paths, files, NullLogger.Instance);
+                reloaded.EnableWorktrees.Should().BeFalse();
+                reloaded.Theme.Should().Be(AppTheme.System);
+                reloaded.EnableAnimations.Should().BeFalse();
+                list.SelectedItem.Should().BeSameAs(repository);
             }
-
-            list.Items.Count.Should().Be(1);
-            var repository = (RepositoryViewModel)list.Items[0];
-            var row = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(0);
-            var component = FindChild<RepositoryComponent>(row);
-            // Consume any prefetch caused by the real mouse position when the window appeared.
-            list.SelectedItem = repository;
-            await ((RepositoryListViewModel)repositories.DataContext).CreateContextMenuEntriesAsync(CancellationToken.None);
-            int menuCallsBeforeHover = Fake.GetCalls(menuFactory).Count(call => call.Method.Name == nameof(IUserMenuActionMenuFactory.CreateMenuAsync));
-            ((Border)component.Content).RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseEnterEvent });
-            await Task.Delay(400);
-            Fake.GetCalls(menuFactory).Count(call => call.Method.Name == nameof(IUserMenuActionMenuFactory.CreateMenuAsync))
-                .Should().BeGreaterThan(menuCallsBeforeHover);
-            var title = (TextBlock)component.FindName("EntryName");
-            title.Text.Should().Be("Real repository");
-            var card = (Border)row.Template.FindName("card", row);
-            ((SolidColorBrush)card.Background).Color.R.Should().BeGreaterThan(200);
-            list.SelectedItem = repository;
-
-            var button = (Button)component.FindName("DisplayModeButton");
-            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            window.UpdateLayout();
-            repository.IsExpanded.Should().BeFalse();
-            component.HasAnimatedProperties.Should().BeFalse();
-            ((StackPanel)component.FindName("EntryDetails")).Visibility.Should().Be(Visibility.Collapsed);
-            double titleLeft = ((TextBlock)component.FindName("CompactHeading")).TranslatePoint(new Point(), row).X;
-            double minimalHeight = component.ActualHeight;
-
-            var animations = (MenuItem)window.FindName("AnimationsMenuItem");
-            animations.SetCurrentValue(MenuItem.IsCheckedProperty, true);
-            Appearance.GetEnableAnimations(component).Should().BeTrue();
-            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            window.UpdateLayout();
-            component.HasAnimatedProperties.Should().BeTrue();
-            title.TranslatePoint(new Point(), row).X.Should().Be(titleLeft);
-            await Task.Delay(300);
-            window.UpdateLayout();
-            component.ActualHeight.Should().BeGreaterThan(minimalHeight);
-            component.HasAnimatedProperties.Should().BeFalse();
-            list.SelectedItem.Should().BeSameAs(repository);
-
-            ((ToggleButton)component.FindName("FavoriteButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            A.CallTo(() => favorites.SetFavorite("C:/Repos/Real", true)).MustHaveHappenedOnceExactly();
-            var monitoringButton = (ToggleButton)component.FindName("MonitoringButton");
-            Keyboard.Focus(button);
-            var previousFocus = Keyboard.FocusedElement;
-            Keyboard.Focus(monitoringButton);
-            monitoringButton.IsKeyboardFocused.Should().BeFalse();
-            Keyboard.FocusedElement.Should().BeSameAs(previousFocus);
-            monitoringButton.IsTabStop.Should().BeFalse();
-            var monitoringCorner = (System.Windows.Shapes.Path)monitoringButton.Template.FindName("corner", monitoringButton);
-            monitoringCorner.Stroke.Should().BeNull("focus must not draw an outline around the triangle");
-            var tags = (ItemsControl)component.FindName("Tags");
-            var tag = FindChild<Button>(tags.ItemContainerGenerator.ContainerFromIndex(0));
-            ((IInvokeProvider)new ButtonAutomationPeer(tag).GetPattern(PatternInterface.Invoke)).Invoke();
-            await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-            A.CallTo(() => quickFilters.Add("work", A<IQuery>._)).MustHaveHappenedOnceExactly();
-
-            var hamburger = (Button)window.FindName("MenuButton");
-            hamburger.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            var menu = (ContextMenu)window.FindName("SettingsMenu");
-            menu.IsOpen.Should().BeTrue();
-            var appearance = (MenuItem)window.FindName("AppearanceMenuItem");
-            appearance.IsSubmenuOpen = true;
-            await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-            var dark = (MenuItem)window.FindName("ThemeDarkMenuItem");
-            dark.SetCurrentValue(MenuItem.IsCheckedProperty, true);
-            menu.IsOpen.Should().BeFalse();
-            ((SolidColorBrush)window.Background).Color.R.Should().BeLessThan(100);
-            ((MenuItem)window.FindName("ThemeLightMenuItem")).IsChecked.Should().BeFalse();
-            dark.SetCurrentValue(MenuItem.IsCheckedProperty, false);
-            dark.IsChecked.Should().BeTrue();
-            var system = (MenuItem)window.FindName("ThemeSystemMenuItem");
-            system.SetCurrentValue(MenuItem.IsCheckedProperty, true);
-            system.IsChecked.Should().BeTrue();
-            dark.IsChecked.Should().BeFalse();
-            animations.SetCurrentValue(MenuItem.IsCheckedProperty, false);
-            Appearance.GetEnableAnimations(component).Should().BeFalse();
-
-            var reloaded = new FileAppSettingsService(paths, files, NullLogger.Instance);
-            reloaded.Theme.Should().Be(AppTheme.System);
-            reloaded.EnableAnimations.Should().BeFalse();
-            list.SelectedItem.Should().BeSameAs(repository);
-        }
-        finally
-        {
-            window.Shutdown();
-        }
+            finally
+            {
+                window.Shutdown();
+            }
         });
+    }
+
+    private static T GetComponentInWindow<T>(Control control, string name)
+    {
+        var result = control.FindName(name);
+        if (result is T t)
+        {
+            return t;
+        }
+
+        throw new Exception($"Component of type {typeof(T).Name} not found with name {name}");
     }
 
     private static T FindChild<T>(DependencyObject parent) where T : DependencyObject
@@ -673,7 +1100,7 @@ public class RepositoryFrontendTests
                 return match;
             }
 
-            if (TryFindChild<T>(child) is T descendant)
+            if (TryFindChild<T>(child) is { } descendant)
             {
                 return descendant;
             }
@@ -692,7 +1119,7 @@ public class RepositoryFrontendTests
                 return match;
             }
 
-            if (TryFindChild<T>(child) is T descendant)
+            if (TryFindChild<T>(child) is { } descendant)
             {
                 return descendant;
             }

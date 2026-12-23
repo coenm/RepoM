@@ -36,7 +36,7 @@ public class WorktreePreviewPackageTests
             window.Window.Should().BeOfType<WorktreePreviewWindow>();
             container.GetInstance<IApplicationPresentation>().UseTray.Should().BeFalse();
             await container.GetInstance<IRepositoryMonitorService>().StartAsync();
-            store.Count.Should().Be(5);
+            store.Count.Should().Be(7);
             Fake.GetCalls(container.GetInstance<ProductionServices>().Monitor).Should().BeEmpty();
         }
         finally

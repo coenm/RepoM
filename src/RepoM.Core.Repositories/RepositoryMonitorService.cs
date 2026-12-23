@@ -2,11 +2,15 @@ namespace RepoM.Core.Repositories;
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.IO.Abstractions;
 using System.Linq;
 using DynamicData;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
+using System.Reactive.Subjects;
+using System.Reactive.Threading.Tasks;
+using System.Reactive;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -34,6 +38,8 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
     private readonly TimeSpan _scanInterval;
     private readonly TimeSpan _snapshotSaveDebounce;
     private readonly Lock _scanLock = new();
+    private readonly SemaphoreSlim _familyScanGate = new(1, 1);
+    private readonly ISubject<Unit> _familyRescans = Subject.Synchronize(new Subject<Unit>());
     private CompositeDisposable? _subscriptions;
     private CancellationTokenSource _scanCts = new();
     private bool _disposed;
@@ -79,97 +85,141 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
     {
         var ctNone = CancellationToken.None; // this method does not support cancellation
         _logger.LogInformation("RepositoryMonitorService starting");
-
-        _subscriptions = new CompositeDisposable();
-
+        
         IReadOnlyList<RepositoryInfo> snapshot = await _snapshotStore.LoadAsync(ctNone).ConfigureAwait(false);
+        snapshot = FilterSnapshot(snapshot);
         _store.AddOrUpdateRange(snapshot);
 
-        var snapshotSaveSubscription = _store
-            .Connect()
-            .Throttle(_snapshotSaveDebounce)
-            .SelectMany(_ => Observable.FromAsync(token => _snapshotStore.SaveAsync(_store.Items, token)))
-            .Subscribe(
-                _ => { },
-                ex => _logger.LogError(ex, "Could not save repository snapshot"));
-        _subscriptions.Add(snapshotSaveSubscription);
-
-        // Root-level watching is used for detecting newly created / changed repositories.
-        // It also keeps our behavior consistent with the previous contract where the
-        // watcher receives the configured search roots.
-        var discoveryWatchSubscription = _watcher
-            .Watch(_pathProvider())
-            .Subscribe(
-                OnRepositoryChangeDetected,
-                ex => _logger.LogError(ex, "Error in repository watcher"));
-
-        _subscriptions.Add(discoveryWatchSubscription);
-
-        // Start filesystem watching for real-time detection.
-        // Only set up watchers for repositories that are actively monitored.
-        var repoWatcherSetupSubscription = _store
-            .Connect()
-            .Subscribe(changeSet =>
+        _subscriptions = new CompositeDisposable
             {
-                foreach (var change in changeSet)
-                {
-                    if (change.Reason == ChangeReason.Remove)
-                    {
-                        if (change.Previous.HasValue)
-                        {
-                            RemoveRepoWatcher(change.Previous.Value);
-                        }
-                        continue;
-                    }
-
-                    if (_monitoringState.IsMonitored(change.Current.SafePath))
-                    {
-                        EnsureRepoWatcher(change.Current);
-                    }
-                }
-            }, ex => _logger.LogError(ex, "Error in repository watcher setup"));
-
-        _subscriptions.Add(repoWatcherSetupSubscription);
+                CreateSnapshotSaveSubscription(),
+                CreateDiscoveryWatchSubscription(),
+                CreateFamilyRescanSubscription(),
+                CreateRepoWatcherSetupSubscription(),
+            };
 
         // React to monitoring state changes: add/remove watchers dynamically.
         _monitoringEvents.MonitoringChanged += OnMonitoringStateChanged;
 
-        // Initial scan
-        var initialScanSubscription = CreateScanPipeline(_scanCts.Token)
-            .Subscribe(
-                _ => { },
-                ex => _logger.LogError(ex, "Error during initial scan"),
-                () => _logger.LogInformation("Initial scan completed"));
-        _subscriptions.Add(initialScanSubscription);
+        _subscriptions.Add(CreateInitialScanSubscription());
 
         // Periodic scan — only refreshes actively monitored repositories.
         if (_scanInterval > TimeSpan.Zero)
         {
-            var periodicSubscription = Observable
-                .Interval(_scanInterval)
-                .SelectMany(_ =>
-                {
-                    CancellationToken token;
-                    lock (_scanLock)
-                    {
-                        token = _scanCts.Token;
-                    }
-
-                    return CreateMonitoredRefreshPipeline(token);
-                })
-                .Subscribe(
-                    _ => { },
-                    ex => _logger.LogError(ex, "Error during periodic scan"));
-            _subscriptions.Add(periodicSubscription);
+            _subscriptions.Add(CreatePeriodicSubscription());
         }
 
-        // Periodic staleness check (every 60 seconds)
-        var stalenessSubscription = Observable
-            .Interval(TimeSpan.FromSeconds(60))
-            .Subscribe(_ => RemoveStaleRepositories());
-        _subscriptions.Add(stalenessSubscription);
+        _subscriptions.Add(CreateStalenessSubscription());
 
         _logger.LogInformation("RepositoryMonitorService started");
+    }
+
+    private IDisposable CreateStalenessSubscription()
+    {
+        // Periodic staleness check (every 60 seconds)
+        return Observable
+               .Interval(TimeSpan.FromSeconds(60))
+               .Subscribe(_ => RemoveStaleRepositories());
+
+    }
+
+    private IDisposable CreatePeriodicSubscription()
+    {
+        return Observable
+           .Interval(_scanInterval)
+           .SelectMany(_ =>
+               {
+                   CancellationToken token;
+                   lock (_scanLock)
+                   {
+                       token = _scanCts.Token;
+                   }
+
+                   return _configuration.EnableWorktrees
+                       ? CreateScanPipeline(token)
+                       : CreateMonitoredRefreshPipeline(token);
+               })
+           .Subscribe(
+               _ => { },
+               ex => _logger.LogError(ex, "Error during periodic scan"));
+
+    }
+
+    private IDisposable CreateInitialScanSubscription()
+    {
+        return CreateScanPipeline(_scanCts.Token)
+            .Subscribe(
+                _ => { },
+                ex => _logger.LogError(ex, "Error during initial scan"),
+                () => _logger.LogInformation("Initial scan completed"));
+        
+    }
+
+    private IDisposable CreateRepoWatcherSetupSubscription()
+    {
+        // Start filesystem watching for real-time detection.
+        // Only set up watchers for repositories that are actively monitored.
+        return _store
+           .Connect()
+           .Subscribe(changeSet =>
+               {
+                   foreach (var change in changeSet)
+                   {
+                       if (change.Reason == ChangeReason.Remove)
+                       {
+                           if (change.Previous.HasValue)
+                           {
+                               RemoveRepoWatcher(change.Previous.Value);
+                           }
+
+                           continue;
+                       }
+
+                       if (_monitoringState.IsMonitored(change.Current.SafePath))
+                       {
+                           EnsureRepoWatcher(change.Current);
+                       }
+                   }
+               }, ex => _logger.LogError(ex, "Error in repository watcher setup"));
+
+    }
+
+    private IDisposable CreateSnapshotSaveSubscription()
+    {
+        return _store
+           .Connect()
+           .Throttle(_snapshotSaveDebounce)
+           .SelectMany(_ => Observable.FromAsync(token => _snapshotStore.SaveAsync(_store.Items, token)))
+           .Subscribe(
+               _ => { },
+               ex => _logger.LogError(ex, "Could not save repository snapshot"));
+    }
+
+    private IDisposable CreateDiscoveryWatchSubscription()
+    {
+        // Root-level watching is used for detecting newly created / changed repositories.
+        // It also keeps our behavior consistent with the previous contract where the
+        // watcher receives the configured search roots.
+        return _watcher
+            .Watch(_pathProvider())
+            .Subscribe(
+                OnRepositoryChangeDetected,
+                ex => _logger.LogError(ex, "Error in repository watcher"));
+    }
+
+    private IDisposable CreateFamilyRescanSubscription()
+    {
+        return _familyRescans
+           .Throttle(TimeSpan.FromSeconds(1))
+           .Where(_ => _configuration.EnableWorktrees)
+           .Select(_ => Observable.FromAsync(ScanAsync)
+              .Catch<Unit, Exception>(ex =>
+                  {
+                      _logger.LogError(ex, "Error rescanning worktree families");
+                      return Observable.Empty<Unit>();
+                  }))
+           .Concat()
+           .Subscribe();
     }
 
     /// <summary>
@@ -230,22 +280,20 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
 
         var repoPath = repo.Path;
         var subscription = _watcher
-            .Watch([gitDirPath])
+            .Watch([gitDirPath, ])
             .Subscribe(
                 changeEvent => OnRepositoryChangeDetected(
-                    new RepositoryChangeEvent(repoPath, changeEvent.ChangeType)),
+                    changeEvent with { Path = repoPath, }),
                 ex => _logger.LogError(ex, "Error in repository watcher"));
 
         lock (_repoWatcherLock)
         {
             // Re-check in case we raced.
-            if (_repoWatcherSubscriptions.ContainsKey(safePath))
+            if (!_repoWatcherSubscriptions.TryAdd(safePath, subscription))
             {
                 subscription.Dispose();
                 return;
             }
-
-            _repoWatcherSubscriptions.Add(safePath, subscription);
         }
 
         _subscriptions?.Add(subscription);
@@ -303,9 +351,9 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
             var value = gitDirLine.Split(':', 2)[1].Trim();
             value = value.Trim('\"', '\'');
 
-            if (!System.IO.Path.IsPathRooted(value))
+            if (!Path.IsPathRooted(value))
             {
-                value = System.IO.Path.GetFullPath(System.IO.Path.Combine(repoRootPath, value));
+                value = Path.GetFullPath(Path.Combine(repoRootPath, value));
             }
 
             if (!_fileSystem.Directory.Exists(value))
@@ -358,9 +406,10 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
             linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _scanCts.Token);
         }
 
+        CancellationToken linkedToken = linkedCts.Token;
         var tcs = new TaskCompletionSource();
 
-        var subscription = CreateScanPipeline(linkedCts.Token)
+        var subscription = CreateScanPipeline(linkedToken)
             .Subscribe(
                 _ => { },
                 ex =>
@@ -376,7 +425,7 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
                     linkedCts.Dispose();
                 });
 
-        linkedCts.Token.Register(() =>
+        linkedToken.Register(() =>
         {
             subscription.Dispose();
             tcs.TrySetCanceled(CancellationToken.None);
@@ -387,6 +436,11 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
 
     private IObservable<RepositoryInfo> CreateScanPipeline(CancellationToken ct = default)
     {
+        if (_configuration.EnableWorktrees)
+        {
+            return CreateWorktreeScanPipeline(ct);
+        }
+
         return _scanner
             .Scan(_pathProvider(), ct)
             .SelectMany(path => Observable.FromAsync(async token =>
@@ -419,6 +473,202 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
             .SelectMany(batch => batch);
     }
 
+    private RepositoryInfo[] FilterSnapshot(IReadOnlyList<RepositoryInfo> snapshot)
+    {
+        if (!_configuration.EnableWorktrees)
+        {
+            return snapshot
+                .Where(repository => repository.WorktreePrimaryPath == null && !HasGitFile(repository.Path))
+                .Select(repository =>
+                    {
+                        repository.WorktreePaths = [];
+                        return repository;
+                    })
+                .ToArray();
+        }
+
+        var resolver = _configuration.FamilyResolver!;
+        var roots = _pathProvider().ToArray();
+        var eligible = snapshot.Where(repository => resolver.IsEligible(repository.Path, roots)
+            && (repository.WorktreePrimaryPath != null || !HasGitFile(repository.Path))).ToArray();
+        var known = eligible.Select(repository => NormalizeToSafePath(repository.Path))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return eligible
+            .Where(repository =>
+                {
+                    var primary = repository.WorktreePrimaryPath;
+                    return primary == null || (known.Contains(NormalizeToSafePath(primary)) && resolver.IsEligible(primary, roots));
+                })
+            .Select(repository =>
+                {
+                    repository.WorktreePaths = repository.WorktreePaths
+                        .Where(path => known.Contains(NormalizeToSafePath(path)) && resolver.IsEligible(path, roots))
+                        .ToArray();
+                    return repository;
+                })
+            .ToArray();
+    }
+
+    private bool HasGitFile(string repositoryPath)
+    {
+        return _fileSystem.File.Exists(_fileSystem.Path.Combine(repositoryPath, ".git"));
+    }
+
+    private IObservable<RepositoryInfo> CreateWorktreeScanPipeline(CancellationToken ct)
+    {
+        return Observable.FromAsync(async token =>
+        {
+            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, token);
+            await _familyScanGate.WaitAsync(linkedCts.Token).ConfigureAwait(false);
+            try
+            {
+                return await CreateWorktreeScanCore(linkedCts.Token).ToList().ToTask(linkedCts.Token).ConfigureAwait(false);
+            }
+            finally
+            {
+                _familyScanGate.Release();
+            }
+        }).SelectMany(repositories => repositories);
+    }
+
+    private IObservable<RepositoryInfo> CreateWorktreeScanCore(CancellationToken ct)
+    {
+        var roots = _pathProvider().ToArray();
+        var resolver = _configuration.FamilyResolver!;
+
+        return _scanner.Scan(roots, ct)
+            .SelectMany(path => Observable.FromAsync(token => ReadScannedRepositoryAsync(path, ct, token)))
+            .Where(repository => repository != null)
+            .Select(repository => repository!)
+            .ToList()
+            .SelectMany(repositories => ResolveAndPublishWorktreeFamiliesAsync(repositories, roots, resolver, ct));
+    }
+
+    private async Task<RepositoryInfo?> ReadScannedRepositoryAsync(string path, CancellationToken scanToken, CancellationToken observableToken)
+    {
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(scanToken, observableToken);
+        RepositoryInfo? repository = await _reader.ReadAsync(path, linkedCts.Token).ConfigureAwait(false);
+        linkedCts.Token.ThrowIfCancellationRequested();
+        if (repository == null && _store.Lookup(NormalizeToSafePath(path)).HasValue)
+        {
+            throw new InvalidOperationException($"Could not read previously discovered repository '{path}'.");
+        }
+
+        repository?.LastSeen = DateTimeOffset.UtcNow;
+        return repository;
+    }
+
+    private IObservable<RepositoryInfo> ResolveAndPublishWorktreeFamiliesAsync(
+        IList<RepositoryInfo> repositories,
+        IReadOnlyList<string> roots,
+        IRepositoryFamilyResolver resolver,
+        CancellationToken scanToken)
+    {
+        return Observable.FromAsync(async observableToken =>
+        {
+            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(scanToken, observableToken);
+            linkedCts.Token.ThrowIfCancellationRequested();
+            var candidates = repositories.Where(repository => resolver.IsEligible(repository.Path, roots)).ToArray();
+            IReadOnlyList<RepositoryFamily> families = await resolver.ResolveAsync(candidates, linkedCts.Token).ConfigureAwait(false);
+            linkedCts.Token.ThrowIfCancellationRequested();
+
+            var byPath = CreateCandidateLookup(candidates);
+            var results = BuildWorktreeFamilyResults(families, byPath);
+            linkedCts.Token.ThrowIfCancellationRequested();
+
+            _store.AddOrUpdateRange(results);
+            RemoveIneligibleCachedWorktrees(results, roots, resolver);
+            return results;
+        }).SelectMany(results => results);
+    }
+
+    private static Dictionary<string, RepositoryInfo> CreateCandidateLookup(IEnumerable<RepositoryInfo> candidates)
+    {
+        var byPath = new Dictionary<string, RepositoryInfo>(StringComparer.OrdinalIgnoreCase);
+        foreach (RepositoryInfo candidate in candidates)
+        {
+            byPath[NormalizeToSafePath(candidate.Path)] = candidate;
+        }
+
+        return byPath;
+    }
+
+    private static List<RepositoryInfo> BuildWorktreeFamilyResults(
+        IReadOnlyList<RepositoryFamily> families,
+        Dictionary<string, RepositoryInfo> byPath)
+    {
+        var results = new List<RepositoryInfo>();
+        foreach (RepositoryFamily family in families)
+        {
+            if (!byPath.TryGetValue(NormalizeToSafePath(family.PrimaryPath), out RepositoryInfo? primary))
+            {
+                throw new InvalidOperationException($"Worktree family primary '{family.PrimaryPath}' was not scanned.");
+            }
+
+            var paths = family.WorktreePaths.ToArray();
+            primary.WorktreePrimaryPath = null;
+            primary.WorktreePaths = paths;
+            results.Add(primary);
+            AddWorktreesToFamilyResults(paths, primary, byPath, results);
+        }
+
+        return results;
+    }
+
+    private static void AddWorktreesToFamilyResults(
+        IEnumerable<string> paths,
+        RepositoryInfo primary,
+        Dictionary<string, RepositoryInfo> byPath,
+        List<RepositoryInfo> results)
+    {
+        foreach (var path in paths)
+        {
+            if (!byPath.TryGetValue(NormalizeToSafePath(path), out RepositoryInfo? worktree))
+            {
+                throw new InvalidOperationException($"Worktree '{path}' was not scanned.");
+            }
+
+            worktree.WorktreePrimaryPath = Path.TrimEndingDirectorySeparator(primary.Path);
+            worktree.WorktreePaths = primary.WorktreePaths;
+            results.Add(worktree);
+        }
+    }
+
+    private void RemoveIneligibleCachedWorktrees(
+        IReadOnlyCollection<RepositoryInfo> results,
+        IReadOnlyList<string> roots,
+        IRepositoryFamilyResolver resolver)
+    {
+        var resultPaths = results.Select(repository => repository.SafePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (RepositoryInfo existing in _store.Items)
+        {
+            if (existing.WorktreePrimaryPath != null
+                && (!resultPaths.Contains(existing.SafePath)
+                    || !resolver.IsEligible(existing.Path, roots)
+                    || !resolver.IsEligible(existing.WorktreePrimaryPath, roots)))
+            {
+                _store.Remove(existing.SafePath);
+            }
+        }
+    }
+
+    private void PreserveWorktreeMetadata(RepositoryInfo repository)
+    {
+        if (!_configuration.EnableWorktrees)
+        {
+            return;
+        }
+
+        var existing = _store.Lookup(repository.SafePath);
+        if (!existing.HasValue)
+        {
+            return;
+        }
+
+        repository.WorktreePrimaryPath = existing.Value.WorktreePrimaryPath;
+        repository.WorktreePaths = existing.Value.WorktreePaths;
+    }
+
     /// <summary>
     /// Adds a minimal, status-less repository entry to the store so it becomes visible immediately.
     /// Returns <c>true</c> when a new stub was added; <c>false</c> when the repository was already known
@@ -448,9 +698,15 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
 
     private static string GetRepositoryRoot(string path)
     {
-        var gitIndex = path.IndexOf(".git", StringComparison.OrdinalIgnoreCase);
-        return gitIndex > 0
-            ? path[..gitIndex].TrimEnd('\\', '/')
+        var normalized = path.Replace('\\', '/');
+        var gitIndex = normalized.IndexOf("/.git/", StringComparison.OrdinalIgnoreCase);
+        if (gitIndex >= 0)
+        {
+            return path[..gitIndex];
+        }
+
+        return normalized.EndsWith("/.git", StringComparison.OrdinalIgnoreCase)
+            ? path[..^5]
             : path;
     }
 
@@ -492,6 +748,7 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
                 linkedCts.Token.ThrowIfCancellationRequested();
                 if (updated != null)
                 {
+                    PreserveWorktreeMetadata(updated);
                     updated.LastSeen = DateTimeOffset.UtcNow;
                     updated.LastUpdated = DateTimeOffset.UtcNow;
                 }
@@ -507,6 +764,37 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
 
     private void OnRepositoryChangeDetected(RepositoryChangeEvent changeEvent)
     {
+        if (_configuration.EnableWorktrees
+            && changeEvent.Path.Replace('\\', '/').Contains("/.git/worktrees/", StringComparison.OrdinalIgnoreCase))
+        {
+            _familyRescans.OnNext(Unit.Default);
+            return;
+        }
+
+        var changedPath = NormalizeToSafePath(changeEvent.Path);
+        if (_configuration.EnableWorktrees)
+        {
+            if (changeEvent.ChangeType == RepositoryChangeType.Removed)
+            {
+                _store.Remove(changedPath);
+                _familyRescans.OnNext(Unit.Default);
+                return;
+            }
+
+            if (!_store.Lookup(changedPath).HasValue)
+            {
+                _familyRescans.OnNext(Unit.Default);
+                return;
+            }
+
+            _familyRescans.OnNext(Unit.Default);
+        }
+        else if (!_store.Lookup(changedPath).HasValue
+                 && _fileSystem.File.Exists(_fileSystem.Path.Combine(GetRepositoryRoot(changeEvent.Path), ".git")))
+        {
+            return;
+        }
+
         switch (changeEvent.ChangeType)
         {
             case RepositoryChangeType.Added:
@@ -532,12 +820,15 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
             try
             {
                 RepositoryInfo? repo = await _reader.ReadAsync(path, CancellationToken.None).ConfigureAwait(false);
-                if (repo != null)
+                if (repo == null)
                 {
-                    repo.LastSeen = DateTimeOffset.UtcNow;
-                    repo.LastUpdated = repo.LastSeen;
-                    _store.AddOrUpdate(repo);
+                    return;
                 }
+
+                PreserveWorktreeMetadata(repo);
+                repo.LastSeen = DateTimeOffset.UtcNow;
+                repo.LastUpdated = repo.LastSeen;
+                _store.AddOrUpdate(repo);
 
                 return;
             }
@@ -622,6 +913,7 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
                             return;
                         }
 
+                        PreserveWorktreeMetadata(updated);
                         updated.LastSeen = DateTimeOffset.UtcNow;
                         updated.LastUpdated = DateTimeOffset.UtcNow;
                         bag.Add(updated);
@@ -679,6 +971,7 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
                 return null;
             }
 
+            PreserveWorktreeMetadata(updated);
             updated.LastSeen = DateTimeOffset.UtcNow;
             updated.LastUpdated = updated.LastSeen;
             _store.AddOrUpdate(updated);
@@ -848,7 +1141,7 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
         lock (_refreshLock)
         {
             _disposed = true;
-            foreach (var pending in _pendingRefreshes.Values.ToArray())
+            foreach (PendingRefresh pending in _pendingRefreshes.Values)
             {
                 pending.Cancellation.Cancel();
             }

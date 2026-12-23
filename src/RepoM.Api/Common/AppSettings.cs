@@ -25,6 +25,12 @@ public sealed class AppSettings
     public bool EnableAnimations { get; set; } = true;
 
     /// <summary>
+    /// Discovers and displays Git worktrees. Changes take effect after restarting RepoM.
+    /// </summary>
+    [ManualConfigured]
+    public bool EnableWorktrees { get; set; }
+
+    /// <summary>
     /// The selected sorting strategy. Sorting strategies can be configured manually in `RepoM.Ordering.yaml`.
     /// </summary>
     [UiConfigured]

@@ -6,7 +6,7 @@ using RepoM.Core.Repositories.Favorite;
 
 public sealed class DemoFavoriteStoreDecorator : IFavoriteStore
 {
-    private string[] _favorites = [DemoRepositories.PrimarySafePath, ];
+    private string[] _favorites = [DemoRepositories.PRIMARY_SAFE_PATH, ];
 
     public DemoFavoriteStoreDecorator(Func<IFavoriteStore> decoratee)
     {

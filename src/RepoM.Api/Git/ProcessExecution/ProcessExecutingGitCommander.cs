@@ -35,7 +35,7 @@ public partial class ProcessExecutingGitCommander : IGitCommander
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(fileSystem);
 
-        string? configuredPath = settings.GitExecutablePath;
+        string configuredPath = settings.GitExecutablePath;
         if (string.IsNullOrEmpty(configuredPath))
         {
             _gitExecutable = GIT_EXE;
@@ -53,7 +53,19 @@ public partial class ProcessExecutingGitCommander : IGitCommander
     /// <summary>
     /// Runs a read-only Git command, preserving raw output (including NUL delimiters).
     /// </summary>
-    public async Task<string> CommandAsync(string workingDirectory, CancellationToken cancellationToken, params string[] command)
+    public Task<string> CommandAsync(string workingDirectory, CancellationToken cancellationToken, params string[] command)
+    {
+        return ExecuteAsync(workingDirectory, null, command, cancellationToken);
+    }
+
+    public Task<string> CommandInGitDirectoryAsync(string gitDirectory, CancellationToken cancellationToken, params string[] command)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(gitDirectory);
+        var fullPath = Path.GetFullPath(gitDirectory);
+        return ExecuteAsync(fullPath, fullPath, command, cancellationToken);
+    }
+
+    private async Task<string> ExecuteAsync(string workingDirectory, string? gitDirectory, string[] command, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         AssertValidCommand(command);
@@ -68,6 +80,11 @@ public partial class ProcessExecutingGitCommander : IGitCommander
             StandardOutputEncoding = _encoding,
             StandardErrorEncoding = _encoding,
         };
+        if (gitDirectory != null)
+        {
+            startInfo.ArgumentList.Add("--git-dir=" + gitDirectory);
+        }
+
         foreach (var argument in command)
         {
             startInfo.ArgumentList.Add(argument);
@@ -79,7 +96,7 @@ public partial class ProcessExecutingGitCommander : IGitCommander
 
         using var timeout = new CancellationTokenSource(GIT_PROCESS_TIMEOUT_MS);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
-        using var process = new Process { StartInfo = startInfo };
+        using var process = new Process { StartInfo = startInfo, };
         try
         {
             process.Start();

@@ -8,13 +8,17 @@ This module contains the following methods, variables and/or constants:
 - [`repository.branches`](#branches)
 - [`repository.has_local_changes`](#has_local_changes)
 - [`repository.is_bare`](#is_bare)
+- [`repository.is_worktree`](#is_worktree)
 - [`repository.linux_path`](#linux_path)
 - [`repository.local_branches`](#local_branches)
 - [`repository.location`](#location)
 - [`repository.name`](#name)
 - [`repository.path`](#path)
 - [`repository.remotes`](#remotes)
+- [`repository.root`](#root)
 - [`repository.windows_path`](#windows_path)
+- [`repository.worktree_count`](#worktree_count)
+- [`repository.worktrees`](#worktrees)
 
 ## branch
 
@@ -75,6 +79,12 @@ If the repository is cloned as bare repository.
 repository.is_bare
 ```
 
+
+## is_worktree
+
+`repository.is_worktree`
+
+True when the selected checkout is a linked worktree.
 
 ## linux_path
 
@@ -145,6 +155,18 @@ Gets the remotes.
 ### Returns
 
 Remotes.
+
+## root
+
+`repository.root.path` is the primary repository's path. For a primary repository, it is its own path.
+
+## worktree_count
+
+`repository.worktree_count` is the number of eligible linked worktrees in the family.
+
+## worktrees
+
+`repository.worktrees` is an enumerable of eligible linked worktrees. Each entry has `name` and `path` properties and can be used with `foreach@1`.
 
 ## windows_path
 

@@ -2,14 +2,17 @@ namespace RepoM.Core.Repositories.Tests.Scanning;
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.IO.Abstractions.TestingHelpers;
 using System.Linq;
 using System.Reactive.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
+using FakeItEasy;
 using Microsoft.Extensions.Logging.Abstractions;
 using RepoM.Core.Repositories.Scanning;
+using RepoM.Core.Plugin.RepositoryFinder;
 using Xunit;
 
 public class GitRepositoryScannerTests : IDisposable
@@ -43,6 +46,22 @@ public class GitRepositoryScannerTests : IDisposable
     }
 
     [Fact]
+    public async Task Scan_ShouldUseChangedWorktreeSettingWithoutRecreatingScanner()
+    {
+        _fileSystem.AddFile(@"C:\repos\feature\.git", new MockFileData("gitdir: C:/repos/main/.git/worktrees/feature"));
+        bool enabled = false;
+        using var scanner = new GitRepositoryScanner(_fileSystem, NullLogger.Instance,
+            new GitRepositoryScannerSettings(1, includeWorktreeCandidatesProvider: () => enabled));
+
+        (await scanner.Scan([@"C:\repos"], TestContext.Current.CancellationToken).ToList()).Should().BeEmpty();
+        enabled = true;
+        (await scanner.Scan([@"C:\repos"], TestContext.Current.CancellationToken).ToList())
+            .Should().Equal(@"C:\repos\feature");
+        enabled = false;
+        (await scanner.Scan([@"C:\repos"], TestContext.Current.CancellationToken).ToList()).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Scan_ShouldFindMultipleRepositories()
     {
         // Arrange
@@ -56,6 +75,19 @@ public class GitRepositoryScannerTests : IDisposable
 
         // Assert
         foundPaths.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task Scan_ShouldReportWorkerFailures()
+    {
+        _fileSystem.AddDirectory(@"C:\repos\child");
+        var skipper = A.Fake<IPathSkipper>();
+        A.CallTo(() => skipper.ShouldSkip(A<string>._)).Throws(new IOException("scan failed"));
+        using var scanner = new GitRepositoryScanner(_fileSystem, NullLogger.Instance, _settings, skipper);
+
+        Func<Task> scan = async () => await scanner.Scan([@"C:\repos"], TestContext.Current.CancellationToken).ToList();
+
+        await scan.Should().ThrowAsync<IOException>().WithMessage("scan failed");
     }
 
     [Fact]
@@ -280,6 +312,47 @@ public class GitRepositoryScannerTests : IDisposable
         IList<string> foundPaths = await _sut.Scan([@"c:\repos",], TestContext.Current.CancellationToken).ToList();
 
         // Assert
+        foundPaths.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Scan_ShouldFindGitFileCandidatesOnlyWhenEnabled()
+    {
+        _fileSystem.AddFile(@"c:\repos\feature\.git", new MockFileData("gitdir: ../main/.git/worktrees/feature"));
+        using var enabled = new GitRepositoryScanner(_fileSystem, NullLogger.Instance, new GitRepositoryScannerSettings(1, includeWorktreeCandidates: true));
+
+        IList<string> disabledPaths = await _sut.Scan([@"c:\repos"], TestContext.Current.CancellationToken).ToList();
+        IList<string> enabledPaths = await enabled.Scan([@"c:\repos"], TestContext.Current.CancellationToken).ToList();
+
+        disabledPaths.Should().BeEmpty();
+        enabledPaths.Should().Equal(@"c:\repos\feature");
+    }
+
+    [Fact]
+    public async Task Scan_ShouldFindBareCandidatesOnlyWhenEnabled()
+    {
+        _fileSystem.AddDirectory(@"c:\repos\bare.git\objects");
+        _fileSystem.AddDirectory(@"c:\repos\bare.git\refs");
+        _fileSystem.AddFile(@"c:\repos\bare.git\HEAD", new MockFileData("ref: refs/heads/main"));
+        _fileSystem.AddFile(@"c:\repos\bare.git\config", new MockFileData("[core]\n bare = true"));
+        using var enabled = new GitRepositoryScanner(_fileSystem, NullLogger.Instance, new GitRepositoryScannerSettings(1, includeWorktreeCandidates: true));
+
+        IList<string> disabledPaths = await _sut.Scan([@"c:\repos"], TestContext.Current.CancellationToken).ToList();
+        IList<string> enabledPaths = await enabled.Scan([@"c:\repos"], TestContext.Current.CancellationToken).ToList();
+
+        disabledPaths.Should().BeEmpty();
+        enabledPaths.Should().Equal(@"c:\repos\bare.git");
+    }
+
+    [Fact]
+    public async Task Scan_ShouldNotEmitIncompleteBareCandidate()
+    {
+        _fileSystem.AddDirectory(@"c:\repos\not-bare\objects");
+        _fileSystem.AddFile(@"c:\repos\not-bare\HEAD", new MockFileData("ref: refs/heads/main"));
+        using var enabled = new GitRepositoryScanner(_fileSystem, NullLogger.Instance, new GitRepositoryScannerSettings(1, includeWorktreeCandidates: true));
+
+        IList<string> foundPaths = await enabled.Scan([@"c:\repos"], TestContext.Current.CancellationToken).ToList();
+
         foundPaths.Should().BeEmpty();
     }
 

@@ -42,6 +42,27 @@ public class ProcessExecutingGitCommanderTests
         syncOutput.Should().ContainEquivalentOf(executable);
     }
 
+    [Fact]
+    public async Task CommandInGitDirectoryAsync_ShouldResolveRelativeBareRepositoryPath()
+    {
+        var directory = Directory.CreateTempSubdirectory("RepoM-bare-git-tests-");
+        try
+        {
+            LibGit2Sharp.Repository.Init(directory.FullName, isBare: true);
+            var commander = Create(null);
+            var relativePath = Path.GetRelativePath(Environment.CurrentDirectory, directory.FullName);
+
+            var output = await commander.CommandInGitDirectoryAsync(
+                relativePath, TestContext.Current.CancellationToken, "rev-parse", "--is-bare-repository");
+
+            output.Trim().Should().Be("true");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData("missing-git-executable.exe")]
     [InlineData(" ")]

@@ -63,7 +63,7 @@ public class RepositoryActionJustTextV1MapperTests
         // arrange
     
         // act
-        var result = await _sut.MapAsync(_action, _context, _repository).ToListAsync();
+        var result = await _sut.MapAsync(_action, _context, _repository).ToListAsync(TestContext.Current.CancellationToken);
     
         // assert
         await Verifier.Verify(result, _verifySettings).IgnoreMembersWithType<IRepository>();

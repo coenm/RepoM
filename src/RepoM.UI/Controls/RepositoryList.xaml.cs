@@ -2,6 +2,8 @@ namespace RepoM.UI.Controls;
 
 using System;
 using System.Diagnostics;
+using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -9,19 +11,44 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using RepoM.Api.Git;
+using RepoM.UI.Themes;
 using RepoM.UI.ViewModels;
 using WpfContextMenu = System.Windows.Controls.ContextMenu;
 
 public partial class RepositoryList : UserControl
 {
     private CancellationTokenSource? _contextMenuCts;
+    private readonly RowAnimationController _familyAnimations = new();
+    private ScrollViewer? _scrollViewer;
+    private bool _stickyHeaderUpdatePending;
+    private Thumb? _scrollBarDragThumb;
 
     internal int ContextMenuLoadingIndicatorDelayMilliseconds { get; set; } = 200;
 
     public RepositoryList()
     {
         InitializeComponent();
+        Loaded += (_, _) => ScheduleStickyHeaderUpdate();
+        lstRepositories.ItemContainerGenerator.ItemsChanged += (_, _) => ScheduleStickyHeaderUpdate();
+        lstRepositories.AddHandler(Thumb.DragStartedEvent, new DragStartedEventHandler(ScrollBar_DragStarted), true);
+        lstRepositories.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler(ScrollBar_DragCompleted), true);
+        Unloaded += (_, _) =>
+        {
+            _scrollBarDragThumb = null;
+            _familyAnimations.FinishAll();
+            CloseContextMenu();
+        };
+    }
+
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == Appearance.EnableAnimationsProperty && e.NewValue is false)
+        {
+            _familyAnimations.FinishAll();
+        }
     }
 
     internal void Initialize(RepositoryListViewModel viewModel)
@@ -43,7 +70,137 @@ public partial class RepositoryList : UserControl
         lstRepositories.Focus();
     }
 
-    internal void CloseContextMenu() => mnuRepositoryContext.IsOpen = false;
+    internal void CloseContextMenu()
+    {
+        _contextMenuCts?.Cancel();
+        mnuRepositoryContext.IsOpen = false;
+        mnuStickyRepositoryContext.IsOpen = false;
+    }
+
+    private void LstRepositories_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.OriginalSource is ScrollViewer scrollViewer)
+        {
+            _scrollViewer = scrollViewer;
+            ScheduleStickyHeaderUpdate();
+        }
+    }
+
+    private void ScheduleStickyHeaderUpdate()
+    {
+        if (_stickyHeaderUpdatePending || _scrollBarDragThumb != null)
+        {
+            return;
+        }
+
+        _stickyHeaderUpdatePending = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            _stickyHeaderUpdatePending = false;
+            UpdateStickyHeader();
+        });
+    }
+
+    private void UpdateStickyHeader()
+    {
+        // Changing the viewport height during a thumb drag changes its scroll target.
+        if (_scrollBarDragThumb != null)
+        {
+            return;
+        }
+
+        RepositoryViewModel? parent = null;
+        if (IsLoaded && _scrollViewer is { } scrollViewer)
+        {
+            int firstVisibleIndex = (int)scrollViewer.VerticalOffset;
+            if (firstVisibleIndex < lstRepositories.Items.Count
+                && lstRepositories.Items[firstVisibleIndex] is RepositoryViewModel { WorktreePrimaryPath: { } primaryPath })
+            {
+                parent = lstRepositories.Items.OfType<RepositoryViewModel>()
+                    .FirstOrDefault(repository => !repository.IsWorktree && SamePath(repository.Path, primaryPath));
+            }
+        }
+
+        StickyRepositoryHeader.DataContext = parent;
+        StickyRepositoryHeader.Visibility = parent == null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void ScrollBar_DragStarted(object sender, DragStartedEventArgs e)
+    {
+        if (e.OriginalSource is not Thumb thumb)
+        {
+            return;
+        }
+
+        for (DependencyObject? element = thumb; element is Visual; element = VisualTreeHelper.GetParent(element))
+        {
+            if (element is ScrollBar { Orientation: Orientation.Vertical })
+            {
+                _scrollBarDragThumb = thumb;
+                return;
+            }
+        }
+    }
+
+    private void ScrollBar_DragCompleted(object sender, DragCompletedEventArgs e)
+    {
+        if (ReferenceEquals(_scrollBarDragThumb, e.OriginalSource))
+        {
+            _scrollBarDragThumb = null;
+            ScheduleStickyHeaderUpdate();
+        }
+    }
+
+    private async void StickyRepositoryHeader_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (IsInsideButton(e.OriginalSource) || StickyRepositoryHeader.DataContext is not RepositoryViewModel parent)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        await OpenContextMenuAsync(mnuStickyRepositoryContext, StickyRepositoryHeader, PlacementMode.MousePoint, parent);
+    }
+
+    private void StickyRepositoryHeader_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        e.Handled = true;
+        if (StickyRepositoryHeader.DataContext is RepositoryViewModel parent)
+        {
+            _ = OpenContextMenuAsync(mnuStickyRepositoryContext, StickyRepositoryHeader, PlacementMode.MousePoint, parent);
+        }
+    }
+
+    private void StickyFavorite_Click(object sender, RoutedEventArgs e)
+    {
+        if (StickyRepositoryHeader.DataContext is RepositoryViewModel parent)
+        {
+            parent.ToggleFavorite();
+            e.Handled = true;
+        }
+    }
+
+    internal void NotifyFamilyVisibilityChanged() => ViewModel.NotifyFamilyVisibilityChanged();
+
+    internal void AnimateFamilyExpansion(RepositoryViewModel parent)
+    {
+        _familyAnimations.FinishAll();
+        if (!Appearance.GetEnableAnimations(this)) return;
+
+        Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () =>
+        {
+            if (!Appearance.GetEnableAnimations(this) || !parent.AreWorktreesExpanded) return;
+            lstRepositories.UpdateLayout();
+            foreach (var child in lstRepositories.Items.OfType<RepositoryViewModel>()
+                         .Where(item => item.WorktreePrimaryPath != null && SamePath(item.WorktreePrimaryPath, parent.Path)))
+            {
+                if (lstRepositories.ItemContainerGenerator.ContainerFromItem(child) is ListBoxItem row)
+                {
+                    _familyAnimations.Animate(row, 0, true);
+                }
+            }
+        });
+    }
 
     internal void FocusFirstItem()
     {
@@ -92,7 +249,8 @@ public partial class RepositoryList : UserControl
         _ = OpenContextMenuAsync(ctxMenu, target, PlacementMode.MousePoint);
     }
 
-    internal async Task<bool> OpenContextMenuAsync(WpfContextMenu ctxMenu, UIElement placementTarget, PlacementMode placement)
+    internal async Task<bool> OpenContextMenuAsync(WpfContextMenu ctxMenu, UIElement placementTarget, PlacementMode placement,
+        RepositoryViewModel? repository = null)
     {
         var window = Window.GetWindow(this);
         if (window is not null && !ctxMenu.Resources.MergedDictionaries.Contains(window.Resources))
@@ -107,13 +265,14 @@ public partial class RepositoryList : UserControl
 
         try
         {
-            string repositoryPath = ViewModel.SelectedRepository?.Path ?? string.Empty;
+            var selected = repository ?? ViewModel.SelectedRepository;
+            string repositoryPath = selected?.Path ?? string.Empty;
             var timer = Stopwatch.StartNew();
             ctxMenu.Items.Clear();
             ctxMenu.Placement = placement;
             ctxMenu.PlacementTarget = placementTarget;
 
-            var entriesTask = ViewModel.CreateContextMenuEntriesAsync(cts.Token);
+            var entriesTask = ViewModel.CreateContextMenuEntriesAsync(cts.Token, selected);
             var menuOpenedForLoading = await WaitForContextMenuLoadingIndicatorAsync(
                 entriesTask, ContextMenuLoadingIndicatorDelayMilliseconds, cts.Token).ConfigureAwait(true);
             if (menuOpenedForLoading)
@@ -172,6 +331,9 @@ public partial class RepositoryList : UserControl
             cts.Dispose();
         }
     }
+
+    private static bool SamePath(string left, string right) =>
+        string.Equals(Path.TrimEndingDirectorySeparator(left), Path.TrimEndingDirectorySeparator(right), StringComparison.OrdinalIgnoreCase);
 
     internal static async Task<bool> WaitForContextMenuLoadingIndicatorAsync(
         Task entriesTask, int delayMilliseconds, CancellationToken cancellationToken)

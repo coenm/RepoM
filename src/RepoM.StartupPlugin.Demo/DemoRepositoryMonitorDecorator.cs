@@ -34,7 +34,7 @@ public sealed class DemoRepositoryMonitorDecorator : IRepositoryMonitorService
 
     public Task StartAsync()
     {
-        _monitoring.EnableMonitoring(DemoRepositories.PrimarySafePath);
+        _monitoring.EnableMonitoring(DemoRepositories.PRIMARY_SAFE_PATH);
         return ScanAsync();
     }
 

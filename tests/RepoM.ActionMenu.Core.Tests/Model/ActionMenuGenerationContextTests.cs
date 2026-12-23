@@ -51,7 +51,7 @@ public class ActionMenuGenerationContextTests
             []);
 
         // act
-        var result = await sut.AddActionMenusAsync(null!).ToListAsync();
+        var result = await sut.AddActionMenusAsync(null!).ToListAsync(TestContext.Current.CancellationToken);
 
         // assert
         result.Should().BeEmpty();
