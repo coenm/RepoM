@@ -1,4 +1,4 @@
-﻿namespace RepoM.Core.Repositories.Tests;
+namespace RepoM.Core.Repositories.Tests;
 
 using System;
 using System.Collections.Generic;
@@ -1651,6 +1651,7 @@ public class RepositoryMonitorServiceTests : IDisposable
         var repo = new RepositoryInfo { Path = @"c:\repos\shared", SafePath = "c:/repos/shared", Name = "shared" };
         _store.AddOrUpdate(repo);
         _monitoringState.SetMonitored(repo.SafePath, true);
+        A.CallTo(() => _logger.IsEnabled(LogLevel.Debug)).Returns(true);
         var entered = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource<RepositoryInfo?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var joined = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1722,6 +1723,7 @@ public class RepositoryMonitorServiceTests : IDisposable
     [Fact]
     public async Task Refresh_ShouldReadDifferentRepositoriesConcurrently()
     {
+        var ct = TestContext.Current.CancellationToken;
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource<RepositoryInfo?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var count = 0;
@@ -1735,9 +1737,9 @@ public class RepositoryMonitorServiceTests : IDisposable
             return release.Task;
         });
 
-        var first = _sut.RefreshRepositoryAsync(@"c:\repos\.github-first");
-        var second = _sut.RefreshRepositoryAsync(@"c:\repos\.github-second");
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        var first = _sut.RefreshRepositoryAsync(@"c:\repos\.github-first", ct);
+        var second = _sut.RefreshRepositoryAsync(@"c:\repos\.github-second", ct);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
         try
         {
             Assert.Equal(2, Volatile.Read(ref count));
@@ -1748,7 +1750,7 @@ public class RepositoryMonitorServiceTests : IDisposable
         {
             release.TrySetResult(null);
         }
-        await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(5), ct);
     }
 
     [Fact]
@@ -1768,6 +1770,7 @@ public class RepositoryMonitorServiceTests : IDisposable
     public async Task Refresh_ShouldShareConcurrentCallers()
     {
         var repo = new RepositoryInfo { Path = @"c:\repos\shared", SafePath = "c:/repos/shared", Name = "shared" };
+        A.CallTo(() => _logger.IsEnabled(LogLevel.Debug)).Returns(true);
         var release = new TaskCompletionSource<RepositoryInfo?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var allJoined = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var joins = 0;
