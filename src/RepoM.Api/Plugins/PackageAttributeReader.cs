@@ -1,10 +1,10 @@
 namespace RepoM.Api.Plugins;
 
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Mono.Cecil;
+using Mono.Collections.Generic;
 using RepoM.Core.Plugin.AssemblyInformation;
 
 public static class PackageAttributeReader
@@ -21,7 +21,7 @@ public static class PackageAttributeReader
                 return null;
             }
 
-            IList<CustomAttributeArgument> constructorArguments = attribute.ConstructorArguments;
+            Collection<CustomAttributeArgument> constructorArguments = attribute.ConstructorArguments;
 
             if (constructorArguments.Count != 3)
             {

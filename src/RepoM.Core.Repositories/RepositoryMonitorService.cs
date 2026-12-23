@@ -799,12 +799,18 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
         {
             case RepositoryChangeType.Added:
             case RepositoryChangeType.Modified:
-                _logger.LogDebug("Repository change detected: {ChangeType} at {Path}", changeEvent.ChangeType, changeEvent.Path);
+                if (_logger.IsEnabled(LogLevel.Debug))
+                {
+                    _logger.LogDebug("Repository change detected: {ChangeType} at {Path}", changeEvent.ChangeType, changeEvent.Path);
+                }
                 _ = ReadAndUpdateRepositoryAsync(changeEvent.Path);
                 break;
 
             case RepositoryChangeType.Removed:
-                _logger.LogDebug("Repository removal detected at {Path}", changeEvent.Path);
+                if (_logger.IsEnabled(LogLevel.Debug))
+                {
+                    _logger.LogDebug("Repository removal detected at {Path}", changeEvent.Path);
+                }
                 var safePath = NormalizeToSafePath(changeEvent.Path);
                 _store.Remove(safePath);
                 break;
