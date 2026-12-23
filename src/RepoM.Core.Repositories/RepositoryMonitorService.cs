@@ -181,7 +181,6 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
                        }
                    }
                }, ex => _logger.LogError(ex, "Error in repository watcher setup"));
-
     }
 
     private IDisposable CreateSnapshotSaveSubscription()
@@ -966,7 +965,10 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
             if (existing.HasValue && (DateTimeOffset.UtcNow - existing.Value.LastUpdated) < _refreshThreshold
                 && !HasPendingRefresh(safePath))
             {
-                _logger.LogDebug("Repository refresh cache hit for {Path}", repositoryPath);
+                if (_logger.IsEnabled(LogLevel.Debug))
+                {
+                    _logger.LogDebug("Repository refresh cache hit for {Path}", repositoryPath);
+                }
                 return existing.Value;
             }
 
@@ -989,7 +991,10 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
         }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "Failed to refresh repository {Path}", repositoryPath);
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug(ex, "Failed to refresh repository {Path}", repositoryPath);
+            }
             return null;
         }
     }
@@ -1017,12 +1022,20 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
                 {
                     pending = new PendingRefresh();
                     _pendingRefreshes.Add(safePath, pending);
-                    _logger.LogDebug("Repository refresh {RefreshId} started for {Path}", pending.Id, safePath);
+
+                    if (_logger.IsEnabled(LogLevel.Debug))
+                    {
+                        _logger.LogDebug("Repository refresh {RefreshId} started for {Path}", pending.Id, safePath);
+                        
+                    }
                     _ = Task.Run(() => RunSharedRefreshAsync(path, safePath, readHeadFirst, pending), CancellationToken.None);
                 }
                 else
                 {
-                    _logger.LogDebug("Repository refresh {RefreshId} joined for {Path}", pending.Id, safePath);
+                    if (_logger.IsEnabled(LogLevel.Debug))
+                    {
+                        _logger.LogDebug("Repository refresh {RefreshId} joined for {Path}", pending.Id, safePath);
+                    }
                 }
 
                 draining = pending.Cancellation.IsCancellationRequested;
@@ -1042,7 +1055,10 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                 {
-                    _logger.LogDebug("Repository refresh {RefreshId} drained after cancellation", pending.Id);
+                    if (_logger.IsEnabled(LogLevel.Debug))
+                    {
+                        _logger.LogDebug("Repository refresh {RefreshId} drained after cancellation", pending.Id);
+                    }
                 }
 
                 continue;
@@ -1059,7 +1075,11 @@ public sealed class RepositoryMonitorService : IRepositoryMonitorService
                     pending.Waiters--;
                     if (pending.Waiters == 0 && !pending.Completion.Task.IsCompleted)
                     {
-                        _logger.LogDebug("Repository refresh {RefreshId} cancelled: no remaining callers", pending.Id);
+                        if (_logger.IsEnabled(LogLevel.Debug))
+                        {
+                            _logger.LogDebug("Repository refresh {RefreshId} cancelled: no remaining callers", pending.Id);
+                            
+                        }
                         pending.Cancellation.Cancel();
                     }
                 }
