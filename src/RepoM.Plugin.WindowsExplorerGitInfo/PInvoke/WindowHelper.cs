@@ -41,10 +41,12 @@ internal static partial class WindowHelper
 
     public static void SetWindowText(IntPtr handle, string text)
     {
-        if (handle != IntPtr.Zero && text != null)
+        if (handle == IntPtr.Zero)
         {
-            SetWindowTextApi(handle, text);
+            return;
         }
+
+        SetWindowTextApi(handle, text);
     }
 
     public static void AppendWindowText(IntPtr handle, string uniqueSplitter, string text)
