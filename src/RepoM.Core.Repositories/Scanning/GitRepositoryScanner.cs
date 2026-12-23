@@ -72,7 +72,10 @@ public sealed class GitRepositoryScanner : IRepositoryScanner
                 finally
                 {
                     DecrementScanCount();
-                    _logger.LogDebug("IsScanning = {IsScanning} (activeScanCount after decrement)", _isScanning.Value);
+                    if (_logger.IsEnabled(LogLevel.Debug))
+                    {
+                        _logger.LogDebug("IsScanning = {IsScanning} (activeScanCount after decrement)", _isScanning.Value);
+                    }
                     cts.Dispose();
                 }
             }, CancellationToken.None);
