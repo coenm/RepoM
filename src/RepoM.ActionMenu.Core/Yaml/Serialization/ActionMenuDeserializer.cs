@@ -93,14 +93,18 @@ internal class ActionMenuDeserializer : IActionMenuDeserializer
         }
         catch (Exception e)
         {
-            if (content is null)
+            if (string.IsNullOrWhiteSpace(content))
             {
-                _logger.LogError(e, "Deserializing content for type {Type} failed. Content is null", typeof(T).Name);
+                _logger.LogError(e, "Deserializing content for type {Type} failed. Content is null or empty", typeof(T).Name);
             }
             else
             {
                 _logger.LogError(e, "Deserializing content for type {Type} failed. Content length is {Length}", typeof(T).Name, content.Length);
-                _logger.LogDebug("Content: {Content}", content); // This is not very nice
+
+                if (_logger.IsEnabled(LogLevel.Debug))
+                {
+                    _logger.LogDebug("Content: {Content}", content); // This is not very nice
+                }
             }
 
             throw;
