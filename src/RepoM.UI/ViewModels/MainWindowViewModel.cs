@@ -14,6 +14,12 @@ public class MainWindowViewModel : INotifyPropertyChanged
     private static readonly PropertyChangedEventArgs _autoFetchDiscretelyChangedArgs = new(nameof(AutoFetchDiscretely));
     private static readonly PropertyChangedEventArgs _autoFetchAdequateChangedArgs = new(nameof(AutoFetchAdequate));
     private static readonly PropertyChangedEventArgs _autoFetchAggressiveChangedArgs = new(nameof(AutoFetchAggressive));
+    private static readonly PropertyChangedEventArgs _themeChangedArgs = new(nameof(Theme));
+    private static readonly PropertyChangedEventArgs _themeDarkChangedArgs = new(nameof(ThemeDark));
+    private static readonly PropertyChangedEventArgs _themeLightChangedArgs = new(nameof(ThemeLight));
+    private static readonly PropertyChangedEventArgs _themeSystemChangedArgs = new(nameof(ThemeSystem));
+    private static readonly PropertyChangedEventArgs _enableAnimationsChangedArgs = new(nameof(EnableAnimations));
+    private static readonly PropertyChangedEventArgs _enableWorktreesChangedArgs = new(nameof(EnableWorktrees));
 
     private readonly IAppSettingsService _appSettingsService;
     private static readonly ICommand _noOpCommand = new NoOpCommand();
@@ -94,10 +100,10 @@ public class MainWindowViewModel : INotifyPropertyChanged
         private set
         {
             _appSettingsService.Theme = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Theme)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ThemeDark)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ThemeLight)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ThemeSystem)));
+            PropertyChanged?.Invoke(this, _themeChangedArgs);
+            PropertyChanged?.Invoke(this, _themeDarkChangedArgs);
+            PropertyChanged?.Invoke(this, _themeLightChangedArgs);
+            PropertyChanged?.Invoke(this, _themeSystemChangedArgs);
         }
     }
 
@@ -125,7 +131,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
         set
         {
             _appSettingsService.EnableAnimations = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EnableAnimations)));
+            PropertyChanged?.Invoke(this, _enableAnimationsChangedArgs);
         }
     }
 
@@ -140,7 +146,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
             }
 
             _appSettingsService.EnableWorktrees = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EnableWorktrees)));
+            PropertyChanged?.Invoke(this, _enableWorktreesChangedArgs);
         }
     }
 

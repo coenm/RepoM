@@ -6,10 +6,13 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
-using System.Runtime.CompilerServices;
 
 public sealed class WorktreePreviewViewModel : INotifyPropertyChanged
 {
+    private static readonly PropertyChangedEventArgs _enableAnimationsChangedArgs = new(nameof(EnableAnimations));
+    private static readonly PropertyChangedEventArgs _filterChangedArgs = new(nameof(Filter));
+    private static readonly PropertyChangedEventArgs _isEmptyChangedArgs = new(nameof(IsEmpty));
+
     private string _filter = string.Empty;
     private bool _enableAnimations = true;
 
@@ -65,7 +68,7 @@ public sealed class WorktreePreviewViewModel : INotifyPropertyChanged
             }
 
             _enableAnimations = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EnableAnimations)));
+            PropertyChanged?.Invoke(this, _enableAnimationsChangedArgs);
         }
     }
 
@@ -81,7 +84,7 @@ public sealed class WorktreePreviewViewModel : INotifyPropertyChanged
 
             _filter = value;
             Refresh();
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Filter)));
+            PropertyChanged?.Invoke(this, _filterChangedArgs);
         }
     }
 
@@ -98,7 +101,7 @@ public sealed class WorktreePreviewViewModel : INotifyPropertyChanged
         // Keep surviving rows selected and focused when their children are shown or hidden.
         UpdateVisibleEntries(entries);
 
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsEmpty)));
+        PropertyChanged?.Invoke(this, _isEmptyChangedArgs);
     }
 
     private void UpdateVisibleEntries(List<WorktreePreviewEntry> entries)
@@ -174,6 +177,14 @@ public enum WorktreePreviewDisplayMode
 
 public sealed class WorktreePreviewEntry : INotifyPropertyChanged
 {
+    private static readonly PropertyChangedEventArgs _displayModeChangedArgs = new(nameof(DisplayMode));
+    private static readonly PropertyChangedEventArgs _isFavoriteChangedArgs = new(nameof(IsFavorite));
+    private static readonly PropertyChangedEventArgs _isContextOnlyChangedArgs = new(nameof(IsContextOnly));
+    private static readonly PropertyChangedEventArgs _canChangeDisplayModeChangedArgs = new(nameof(CanChangeDisplayMode));
+    private static readonly PropertyChangedEventArgs _displayedModeChangedArgs = new(nameof(DisplayedMode));
+    private static readonly PropertyChangedEventArgs _areDetailsVisibleChangedArgs = new(nameof(AreDetailsVisible));
+    private static readonly PropertyChangedEventArgs _areWorktreesVisibleChangedArgs = new(nameof(AreWorktreesVisible));
+
     private WorktreePreviewDisplayMode _displayMode = WorktreePreviewDisplayMode.Extended;
     private bool _isFavorite;
     private bool _isFiltering;
@@ -238,7 +249,7 @@ public sealed class WorktreePreviewEntry : INotifyPropertyChanged
             }
 
             _displayMode = value;
-            OnPropertyChanged();
+            OnPropertyChanged(_displayModeChangedArgs);
             NotifyDisplayedMode();
         }
     }
@@ -269,7 +280,7 @@ public sealed class WorktreePreviewEntry : INotifyPropertyChanged
             }
 
             _isFavorite = value;
-            OnPropertyChanged();
+            OnPropertyChanged(_isFavoriteChangedArgs);
         }
     }
 
@@ -286,20 +297,20 @@ public sealed class WorktreePreviewEntry : INotifyPropertyChanged
         _isFiltering = isFiltering;
         _isContextOnly = isContextOnly;
         _hasMatchingChildren = hasMatchingChildren;
-        OnPropertyChanged(nameof(IsContextOnly));
-        OnPropertyChanged(nameof(CanChangeDisplayMode));
+        OnPropertyChanged(_isContextOnlyChangedArgs);
+        OnPropertyChanged(_canChangeDisplayModeChangedArgs);
         NotifyDisplayedMode();
     }
 
     private void NotifyDisplayedMode()
     {
-        OnPropertyChanged(nameof(DisplayedMode));
-        OnPropertyChanged(nameof(AreDetailsVisible));
-        OnPropertyChanged(nameof(AreWorktreesVisible));
+        OnPropertyChanged(_displayedModeChangedArgs);
+        OnPropertyChanged(_areDetailsVisibleChangedArgs);
+        OnPropertyChanged(_areWorktreesVisibleChangedArgs);
     }
 
-    private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+    private void OnPropertyChanged(PropertyChangedEventArgs args)
     {
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        PropertyChanged?.Invoke(this, args);
     }
 }

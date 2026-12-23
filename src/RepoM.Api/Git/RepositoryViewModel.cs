@@ -33,6 +33,20 @@ public sealed class RepositoryViewModel : IRepositoryView, INotifyPropertyChange
     private static readonly PropertyChangedEventArgs _tagsArgs = new(nameof(Tags));
     private static readonly PropertyChangedEventArgs _isMonitoredArgs = new(nameof(IsMonitored));
     private static readonly PropertyChangedEventArgs _isFavoriteArgs = new(nameof(IsFavorite));
+    private static readonly PropertyChangedEventArgs _isWorktreeArgs = new(nameof(IsWorktree));
+    private static readonly PropertyChangedEventArgs _worktreePrimaryPathArgs = new(nameof(WorktreePrimaryPath));
+    private static readonly PropertyChangedEventArgs _hasWorktreesArgs = new(nameof(HasWorktrees));
+    private static readonly PropertyChangedEventArgs _worktreeCountArgs = new(nameof(WorktreeCount));
+    private static readonly PropertyChangedEventArgs _hasLocalChangesArgs = new(nameof(HasLocalChanges));
+    private static readonly PropertyChangedEventArgs _hasAheadCommitsArgs = new(nameof(HasAheadCommits));
+    private static readonly PropertyChangedEventArgs _hasBehindCommitsArgs = new(nameof(HasBehindCommits));
+    private static readonly PropertyChangedEventArgs _hasUnknownStatusArgs = new(nameof(HasUnknownStatus));
+    private static readonly PropertyChangedEventArgs _isUpstreamMissingArgs = new(nameof(IsUpstreamMissing));
+    private static readonly PropertyChangedEventArgs _areWorktreesExpandedArgs = new(nameof(AreWorktreesExpanded));
+    private static readonly PropertyChangedEventArgs _showAllWorktreesArgs = new(nameof(ShowAllWorktrees));
+    private static readonly PropertyChangedEventArgs _isFamilyFilteringArgs = new(nameof(IsFamilyFiltering));
+    private static readonly PropertyChangedEventArgs _isContextOnlyArgs = new(nameof(IsContextOnly));
+    private static readonly PropertyChangedEventArgs _isExpandedArgs = new(nameof(IsExpanded));
     private readonly IFavoriteService _favoriteService;
     private readonly IRepositoryMonitoringService _monitoringService;
     private readonly IRepositoryMonitoringEvents _monitoringEvents;
@@ -108,10 +122,10 @@ public sealed class RepositoryViewModel : IRepositoryView, INotifyPropertyChange
     {
         if (oldInfo.WorktreePrimaryPath != newInfo.WorktreePrimaryPath || !oldInfo.WorktreePaths.SequenceEqual(newInfo.WorktreePaths))
         {
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsWorktree)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(WorktreePrimaryPath)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasWorktrees)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(WorktreeCount)));
+            PropertyChanged?.Invoke(this, _isWorktreeArgs);
+            PropertyChanged?.Invoke(this, _worktreePrimaryPathArgs);
+            PropertyChanged?.Invoke(this, _hasWorktreesArgs);
+            PropertyChanged?.Invoke(this, _worktreeCountArgs);
         }
 
         if (!oldInfo.Branches.SequenceEqual(newInfo.Branches))
@@ -128,11 +142,11 @@ public sealed class RepositoryViewModel : IRepositoryView, INotifyPropertyChange
 
     private void NotifyDerivedProperties(RepositoryInfo oldInfo, RepositoryInfo newInfo)
     {
-        NotifyIfChanged(oldInfo.HasLocalChanges, newInfo.HasLocalChanges, new(nameof(HasLocalChanges)));
-        NotifyIfChanged(HasAhead(oldInfo), HasAhead(newInfo), new(nameof(HasAheadCommits)));
-        NotifyIfChanged(HasBehind(oldInfo), HasBehind(newInfo), new(nameof(HasBehindCommits)));
-        NotifyIfChanged(IsStatusUnknown(oldInfo), IsStatusUnknown(newInfo), new(nameof(HasUnknownStatus)));
-        NotifyIfChanged(HasNoUpstream(oldInfo), HasNoUpstream(newInfo), new(nameof(IsUpstreamMissing)));
+        NotifyIfChanged(oldInfo.HasLocalChanges, newInfo.HasLocalChanges, _hasLocalChangesArgs);
+        NotifyIfChanged(HasAhead(oldInfo), HasAhead(newInfo), _hasAheadCommitsArgs);
+        NotifyIfChanged(HasBehind(oldInfo), HasBehind(newInfo), _hasBehindCommitsArgs);
+        NotifyIfChanged(IsStatusUnknown(oldInfo), IsStatusUnknown(newInfo), _hasUnknownStatusArgs);
+        NotifyIfChanged(HasNoUpstream(oldInfo), HasNoUpstream(newInfo), _isUpstreamMissingArgs);
 
         // Status depends on multiple fields; always notify when the status code changed.
         if (oldInfo.GetStatusCode() != newInfo.GetStatusCode())
@@ -193,7 +207,7 @@ public sealed class RepositoryViewModel : IRepositoryView, INotifyPropertyChange
         {
             if (_areWorktreesExpanded == value) return;
             _areWorktreesExpanded = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AreWorktreesExpanded)));
+            PropertyChanged?.Invoke(this, _areWorktreesExpandedArgs);
         }
     }
 
@@ -204,7 +218,7 @@ public sealed class RepositoryViewModel : IRepositoryView, INotifyPropertyChange
         {
             if (_showAllWorktrees == value) return;
             _showAllWorktrees = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowAllWorktrees)));
+            PropertyChanged?.Invoke(this, _showAllWorktreesArgs);
         }
     }
 
@@ -215,7 +229,7 @@ public sealed class RepositoryViewModel : IRepositoryView, INotifyPropertyChange
         {
             if (_isFamilyFiltering == value) return;
             _isFamilyFiltering = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsFamilyFiltering)));
+            PropertyChanged?.Invoke(this, _isFamilyFilteringArgs);
         }
     }
 
@@ -226,7 +240,7 @@ public sealed class RepositoryViewModel : IRepositoryView, INotifyPropertyChange
         {
             if (_isContextOnly == value) return;
             _isContextOnly = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsContextOnly)));
+            PropertyChanged?.Invoke(this, _isContextOnlyArgs);
         }
     }
 
@@ -241,7 +255,7 @@ public sealed class RepositoryViewModel : IRepositoryView, INotifyPropertyChange
             }
 
             _isExpanded = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsExpanded)));
+            PropertyChanged?.Invoke(this, _isExpandedArgs);
         }
     }
 
