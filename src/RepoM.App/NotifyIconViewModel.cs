@@ -14,10 +14,6 @@ public class NotifyIconViewModel
 {
     private const string APP_NAME = "RepoM";
 
-    protected NotifyIconViewModel()
-    {
-    }
-
     /// <summary>
     /// Shows a window, if none is already open.
     /// </summary>
