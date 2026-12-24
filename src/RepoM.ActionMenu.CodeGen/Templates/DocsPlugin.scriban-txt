@@ -6,7 +6,7 @@ func write_parenthesis_when_not_empty(s)
   ret ""
 end
 
-func write_type_with_link(t)
+func write_type_with_link(t, is_optional, default_value = null, is_predicate = false)
   if t.SkipForDocumentGeneration
     ret "";
   end
@@ -17,8 +17,16 @@ func write_type_with_link(t)
     result = "[" + t.Name + "](" + t.Link + ")"
   end
 
-  if (t.Nullable)
+  if is_optional
     result = result + ", optional";
+  end
+
+  if default_value != null
+    if is_predicate
+      result = result + ", defaults to " + (default_value ? "`true`" : "`false`");
+    else
+      result = result + ", defaults to `" + default_value + "`";
+    end
   end
 
   ret result;

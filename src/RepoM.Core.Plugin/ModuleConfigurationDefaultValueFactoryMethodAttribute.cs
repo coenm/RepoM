@@ -7,11 +7,7 @@ using System;
 /// RepoM uses this attribute to create the default configuration for documentation purposes.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method)]
-public sealed class ModuleConfigurationDefaultValueFactoryMethodAttribute : Attribute
-{
-}
+public sealed class ModuleConfigurationDefaultValueFactoryMethodAttribute : Attribute;
 
 [AttributeUsage(AttributeTargets.Method)]
-public sealed class ModuleConfigurationExampleValueFactoryMethodAttribute : Attribute
-{
-}
+public sealed class ModuleConfigurationExampleValueFactoryMethodAttribute : Attribute;

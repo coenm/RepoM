@@ -101,7 +101,7 @@ stages:
           displayName: 🛠️ DotNet Restore
           inputs:
             command: restore
-            projects: '**/*.csproj'
+            projects: 'RepoM.slnx'
 
         - template: Templates/prepare-code-analysis.yaml
 
@@ -109,34 +109,61 @@ stages:
           displayName: 🛠️ DotNet Build
           inputs:
             command: build
-            projects: '**/*.sln'
+            projects: 'RepoM.slnx'
             arguments: '--configuration $(BuildConfiguration)'
 
          # https://docs.microsoft.com/en-us/azure/devops/pipelines/ecosystems/dotnet-core?view=azure-devops&tabs=dotnetfive
-        - task: DotNetCoreCLI@2
+        - pwsh: |
+            $exitCode = 0
+            foreach ($project in Get-ChildItem tests -Filter *.Tests.csproj -Recurse) {
+              dotnet test --project $project.FullName --configuration $(BuildConfiguration) --no-build --report-trx --results-directory "$(Agent.TempDirectory)\Tests" --coverlet --coverlet-output-format cobertura --coverlet-output-format opencover --coverlet-exclude-by-attribute CompilerGeneratedAttribute --coverlet-exclude-by-file "**/*.xaml.cs"
+              if ($LASTEXITCODE -ne 0) {
+                $exitCode = $LASTEXITCODE
+              }
+            }
+            exit $exitCode
           displayName: 🧪 Dotnet Test
+        - task: PublishTestResults@2
+          displayName: Publish unit test results
+          condition: succeededOrFailed()
           inputs:
-            command: test
-            projects: 'tests/**/*.Tests.csproj'
-            arguments: >-
-              --no-build --configuration $(buildConfiguration)
-              --collect:"XPlat Code Coverage;Format=cobertura,opencover"
-              --logger trx
-              /p:ExcludeByAttribute=CompilerGenerated
-              /p:ExcludeByFile="**/*.xaml.cs"
-            publishTestResults: true
+            testResultsFormat: VSTest
+            searchFolder: '$(Agent.TempDirectory)\Tests'
+            testResultsFiles: '*.trx'
+            failTaskOnFailedTests: true
+            failTaskOnMissingResultsFile: true
 
-        # - task: DotNetCoreCLI@2
-        #   displayName: 🧪 Dotnet Test SystemTest
-        #   inputs:
-        #     command: test
-        #     projects: 'tests/**/SystemTests.csproj'
-        #     arguments: >-
-        #       --no-build --configuration $(buildConfiguration) 
-        #       -- --output Detailed 
-        #       --report-trx 
-        #       --coverage --coverage-output coverage.cobertura.xml --coverage-output-format cobertura
-        #     publishTestResults: true
+        - bash: |
+            echo "##vso[task.setvariable variable=testsfailed]True"
+
+            if find "$(Build.SourcesDirectory)" -type f -name '*.received.*' -print -quit | grep -q .; then
+              echo "##vso[task.setvariable variable=receivedfilesfound]True"
+            else
+              echo "##vso[task.setvariable variable=receivedfilesfound]False"
+              echo "No Verify *.received.* files found"
+            fi
+          displayName: 'Set failure flag and check for Verify *.received.* files'
+          condition: failed()
+
+        - task: CopyFiles@2
+          condition: and(eq(variables['testsfailed'], 'True'), eq(variables['receivedfilesfound'], 'True'))
+          displayName: 'Copy Verify *.received.* files to Artifact Staging'
+          inputs:
+            contents: '**/*.received.*' 
+            targetFolder: '$(Build.ArtifactStagingDirectory)/Verify'
+            cleanTargetFolder: true
+            overWrite: true
+
+        - task: PublishBuildArtifacts@1
+          displayName: 'Publish Verify *.received.* files as Artifacts'
+          name: 'publishverify'
+          condition: and(eq(variables['testsfailed'], 'True'), eq(variables['receivedfilesfound'], 'True'))
+          inputs:
+            PathtoPublish: '$(Build.ArtifactStagingDirectory)/Verify'
+            ArtifactName: 'VerifyResults'
+
+
+        - template: Templates/system-tests.yaml
 
         - template: Templates/publish-code-analysis.yaml
 

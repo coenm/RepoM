@@ -2,6 +2,7 @@ namespace RepoM.ActionMenu.CodeGen;
 
 using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
@@ -200,6 +201,7 @@ public class ProcessMembersVisitor : IClassDescriptorVisitor
                 {
                     CSharpName = propertyMember.Name,
                     ReturnType = TypeInfoDescriptorFactory.Create(propertyMember.Type), // (member as IPropertySymbol)?.Type;
+                    IsOptional = propertyMember.FindAttribute<RequiredAttribute>() == null,
                     XmlId = member.GetDocumentationCommentId() ?? string.Empty,
                 };
 

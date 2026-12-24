@@ -19,7 +19,6 @@ using RepoM.Core.Plugin.RepositoryOrdering.Configuration;
 using RepoM.Core.Plugin;
 using RepoM.Plugin.Statistics.PersistentConfiguration;
 
-[UsesEasyTestFile]
 public class IntegrationTest
 {
     private readonly IAppDataPathProvider _appDataPathProvider;

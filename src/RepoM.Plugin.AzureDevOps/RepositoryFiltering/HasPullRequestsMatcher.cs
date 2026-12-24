@@ -4,6 +4,7 @@ using RepoM.Core.Plugin.RepositoryFiltering.Clause.Terms;
 using RepoM.Core.Plugin.RepositoryFiltering;
 using System;
 using System.Linq;
+using Microsoft.Extensions.Logging;
 using RepoM.Core.Plugin.Repository;
 using RepoM.Plugin.AzureDevOps.Internal;
 
@@ -20,12 +21,14 @@ internal sealed class HasPullRequestsMatcher : IQueryMatcher
         ];
 
     private readonly IAzureDevOpsPullRequestService _azureDevOpsPullRequestService;
+    private readonly ILogger _logger;
 
     private readonly StringComparison _stringComparisonValue;
 
-    public HasPullRequestsMatcher(IAzureDevOpsPullRequestService azureDevOpsPullRequestService, bool ignoreCase)
+    public HasPullRequestsMatcher(IAzureDevOpsPullRequestService azureDevOpsPullRequestService, ILogger logger, bool ignoreCase)
     {
         _azureDevOpsPullRequestService = azureDevOpsPullRequestService ?? throw new ArgumentNullException(nameof(azureDevOpsPullRequestService));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _stringComparisonValue = ignoreCase
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
@@ -57,8 +60,9 @@ internal sealed class HasPullRequestsMatcher : IQueryMatcher
         {
             return _azureDevOpsPullRequestService.CountPullRequests(repository) > 0;
         }
-        catch (Exception)
+        catch (Exception e)
         {
+            _logger.LogError(e, "Could not determine if repository has pull requests. Return false");
             return false;
         }
     }

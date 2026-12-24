@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using FakeItEasy;
 using AwesomeAssertions;
+using Microsoft.Extensions.Logging.Abstractions;
 using RepoM.Core.Plugin.Repository;
 using RepoM.Core.Plugin.RepositoryFiltering.Clause.Terms;
 using RepoM.Plugin.AzureDevOps.Internal;
@@ -23,10 +24,12 @@ public class HasPullRequestsMatcherTest
         // arrange
 
         // act
-        Func<HasPullRequestsMatcher> act1 = () => new HasPullRequestsMatcher(null!, ignoreCase);
+        Func<HasPullRequestsMatcher> act1 = () => new HasPullRequestsMatcher(null!, NullLogger.Instance, ignoreCase);
+        Func<HasPullRequestsMatcher> act2 = () => new HasPullRequestsMatcher(_azureDevOpsPullRequestService, null!, ignoreCase);
 
         // assert
         act1.Should().Throw<ArgumentNullException>();
+        act2.Should().Throw<ArgumentNullException>();
     }
 
     [Theory]
@@ -34,7 +37,7 @@ public class HasPullRequestsMatcherTest
     public void IsMatch_ShouldReturnNull(TermBase term)
     {
         // arrange
-        var sut = new HasPullRequestsMatcher(_azureDevOpsPullRequestService, true);
+        var sut = new HasPullRequestsMatcher(_azureDevOpsPullRequestService, NullLogger.Instance, true);
 
         // act
         var result = sut.IsMatch(_repository, term);
@@ -51,7 +54,7 @@ public class HasPullRequestsMatcherTest
     {
         // arrange
         A.CallTo(() => _azureDevOpsPullRequestService.CountPullRequests(_repository)).Returns(42);
-        var sut = new HasPullRequestsMatcher(_azureDevOpsPullRequestService, true);
+        var sut = new HasPullRequestsMatcher(_azureDevOpsPullRequestService, NullLogger.Instance, true);
 
         // act
         var result = sut.IsMatch(_repository, term);
@@ -69,7 +72,7 @@ public class HasPullRequestsMatcherTest
     {
         // arrange
         A.CallTo(() => _azureDevOpsPullRequestService.CountPullRequests(_repository)).Returns(0);
-        var sut = new HasPullRequestsMatcher(_azureDevOpsPullRequestService, true);
+        var sut = new HasPullRequestsMatcher(_azureDevOpsPullRequestService, NullLogger.Instance, true);
 
         // act
         var result = sut.IsMatch(_repository, term);
@@ -87,7 +90,7 @@ public class HasPullRequestsMatcherTest
     {
         // arrange
         A.CallTo(() => _azureDevOpsPullRequestService.CountPullRequests(_repository)).Throws(new Exception("thrown by unit test"));
-        var sut = new HasPullRequestsMatcher(_azureDevOpsPullRequestService, true);
+        var sut = new HasPullRequestsMatcher(_azureDevOpsPullRequestService, NullLogger.Instance, true);
 
         // act
         var result = sut.IsMatch(_repository, term);

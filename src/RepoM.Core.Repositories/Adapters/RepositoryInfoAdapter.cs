@@ -25,6 +25,14 @@ public sealed class RepositoryInfoAdapter : IRepository
 
     public bool IsBare => _info.IsBare;
 
+    public bool IsWorktree => _info.WorktreePrimaryPath != null;
+
+    public bool HasWorktrees => _info.WorktreePrimaryPath == null && _info.WorktreePaths.Length > 0;
+
+    public string WorktreeRootPath => _info.WorktreePrimaryPath ?? System.IO.Path.TrimEndingDirectorySeparator(_info.Path);
+
+    public IReadOnlyList<string> WorktreePaths => _info.WorktreePaths;
+
     public string Path => _info.Path;
 
     public string WindowsPath => _info.WindowsPath;

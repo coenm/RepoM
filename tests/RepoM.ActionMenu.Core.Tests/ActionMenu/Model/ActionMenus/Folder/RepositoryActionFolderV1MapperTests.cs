@@ -28,13 +28,13 @@ public class RepositoryActionFolderV1MapperTests
         _action = new RepositoryActionFolderV1
         {
                 Name = "dummy-name",
-                Actions = new ActionMenu()
+                Actions = new ActionMenu
                     {
-                        new RepositoryActionJustTextV1()
+                        new RepositoryActionJustTextV1
                             {
                                 Name = "Just text 1",
                             },
-                        new RepositoryActionJustTextV1()
+                        new RepositoryActionJustTextV1
                             {
                                 Name = "Just text 2",
                             },
@@ -77,7 +77,7 @@ public class RepositoryActionFolderV1MapperTests
         // arrange
     
         // act
-        var result = await _sut.MapAsync(_action, _context, _repository).ToListAsync();
+        var result = await _sut.MapAsync(_action, _context, _repository).ToListAsync(TestContext.Current.CancellationToken);
     
         // assert
         await Verifier.Verify(result, _verifySettings).IgnoreMembersWithType<IRepository>();

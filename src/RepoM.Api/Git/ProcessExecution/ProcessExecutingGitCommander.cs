@@ -1,18 +1,23 @@
 namespace RepoM.Api.Git.ProcessExecution;
 
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Abstractions;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
+using RepoM.Api.Common;
 using RepoM.Core.Plugin.Repository;
 
 public partial class ProcessExecutingGitCommander : IGitCommander
 {
     private readonly ILogger _logger;
+    private readonly string _gitExecutable;
     private const string GIT_EXE = "git";
     private const int GIT_PROCESS_TIMEOUT_MS = 10_000;
 
@@ -24,9 +29,116 @@ public partial class ProcessExecutingGitCommander : IGitCommander
 
     private static readonly Regex _validCommandName = ValidCommandNameRegex();
 
-    public ProcessExecutingGitCommander(ILogger logger)
+    public ProcessExecutingGitCommander(ILogger logger, IAppSettingsService settings, IFileSystem fileSystem)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(fileSystem);
+
+        string configuredPath = settings.GitExecutablePath;
+        if (string.IsNullOrEmpty(configuredPath))
+        {
+            _gitExecutable = GIT_EXE;
+        }
+        else if (!fileSystem.File.Exists(configuredPath))
+        {
+            throw new FileNotFoundException($"The configured GitExecutablePath does not point to an existing file: '{configuredPath}'.", configuredPath);
+        }
+        else
+        {
+            _gitExecutable = fileSystem.Path.GetFullPath(configuredPath);
+        }
+    }
+
+    /// <summary>
+    /// Runs a read-only Git command, preserving raw output (including NUL delimiters).
+    /// </summary>
+    public Task<string> CommandAsync(string workingDirectory, CancellationToken cancellationToken, params string[] command)
+    {
+        return ExecuteAsync(workingDirectory, null, command, cancellationToken);
+    }
+
+    public Task<string> CommandInGitDirectoryAsync(string gitDirectory, CancellationToken cancellationToken, params string[] command)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(gitDirectory);
+        var fullPath = Path.GetFullPath(gitDirectory);
+        return ExecuteAsync(fullPath, fullPath, command, cancellationToken);
+    }
+
+    private async Task<string> ExecuteAsync(string workingDirectory, string? gitDirectory, string[] command, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        AssertValidCommand(command);
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = _gitExecutable,
+            WorkingDirectory = workingDirectory,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = _encoding,
+            StandardErrorEncoding = _encoding,
+        };
+        if (gitDirectory != null)
+        {
+            startInfo.ArgumentList.Add("--git-dir=" + gitDirectory);
+        }
+
+        foreach (var argument in command)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        startInfo.Environment["GIT_PAGER"] = "cat";
+        startInfo.Environment["GIT_TERMINAL_PROMPT"] = "0";
+        startInfo.Environment["GIT_OPTIONAL_LOCKS"] = "0";
+
+        using var timeout = new CancellationTokenSource(GIT_PROCESS_TIMEOUT_MS);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+        using var process = new Process { StartInfo = startInfo, };
+        try
+        {
+            process.Start();
+        }
+        catch (Win32Exception exception)
+        {
+            throw new GitCommandException($"Could not start Git using '{_gitExecutable}'. Check the configured path or ensure Git is available on PATH.", exception);
+        }
+        // Drain both streams concurrently; line-based reading would corrupt porcelain -z.
+        var stdout = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
+        var stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
+        try
+        {
+            await process.WaitForExitAsync(linked.Token).ConfigureAwait(false);
+            await Task.WhenAll(stdout, stderr).WaitAsync(linked.Token).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (process.ExitCode != 0)
+            {
+                throw new GitCommandException($"Git {command[0]} exited with error code {process.ExitCode}: {await stderr.ConfigureAwait(false)}");
+            }
+
+            return await stdout.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (linked.IsCancellationRequested)
+        {
+            if (!process.HasExited)
+            {
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch (InvalidOperationException) when (process.HasExited)
+                {
+                    // The process exited between the check and the kill.
+                }
+            }
+
+            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+            await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new GitCommandException($"Git {command[0]} timed out after {GIT_PROCESS_TIMEOUT_MS} ms.");
+        }
     }
 
     /// <summary>
@@ -97,11 +209,11 @@ public partial class ProcessExecutingGitCommander : IGitCommander
         startInfo.StandardErrorEncoding = _encoding;
     }
 
-    private static string Start(IRepository repository, string[] command, Action<ProcessStartInfo> initialize)
+    private string Start(IRepository repository, string[] command, Action<ProcessStartInfo> initialize)
     {
         var psi = new ProcessStartInfo
             {
-                FileName = GIT_EXE,
+                FileName = _gitExecutable,
                 WorkingDirectory = repository.Path,
             };
 

@@ -19,6 +19,12 @@ public interface IFilterSettingsService
 
 public interface IAppSettingsService
 {
+    AppTheme Theme { get; set; }
+
+    bool EnableAnimations { get; set; }
+
+    bool EnableWorktrees { get; set; }
+
     AutoFetchMode AutoFetchMode { get; set; }
 
     bool PruneOnFetch { get; set; }
@@ -28,6 +34,12 @@ public interface IAppSettingsService
     bool TryGetMenuSize(string resolution, [NotNullWhen(true)] out MenuSize? size);
 
     List<string> ReposRootDirectories { get; set; }
+
+    string GitExecutablePath { get; }
+
+    int MenuPrefetchHoverDelayMilliseconds { get; }
+
+    int ContextMenuLoadingIndicatorDelayMilliseconds { get; }
 
     string SortKey { get; set; }
 

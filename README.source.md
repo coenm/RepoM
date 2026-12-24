@@ -20,13 +20,15 @@ If you recognise this introduction you might be right. RepoM is a fork of the po
 
 The hub provides a quick overview of your repositories including their current branch, a short status information, and optionally some provided tags. Additionally, it offers some shortcuts like revealing a repository in the Windows Explorer, opening a command line tool in a given repository, checking out git branches and lots of other predefined or customizable actions.
 
-![Screenshot](https://raw.githubusercontent.com/awaescher/RepoZ/master/_doc/RepoZ-ReadMe-UI-Both.png)
+![RepoM with the repository context menu in dark and light themes](tests/RepoM.StartupPlugin.Demo.Tests/DemoContextMenuSnapshotTests.Repository.DarkLight.verified.png)
 
 If you are working on different git repositories throughout the day, you might find yourself wasting time by permanently switching over from one repository to another. If you are like me, you tend to keep all those windows open to be reused later, ending up on a window list which has to be looped through all the time.
 
-With RepoM, you can instantly jump into a given repository with a file browser or command prompt. This is shown in the following gif.
+With RepoM, you can instantly jump into a given repository with a file browser or command prompt, or use git actions such as checking out a branch. This is shown in the following animation.
 
-![Navigation](https://raw.githubusercontent.com/awaescher/RepoZ/master/_doc/QuickNavigation.gif)
+![Navigating the context menu](tests/RepoM.StartupPlugin.Demo.Tests/DemoContextMenuSnapshotTests.Filter.Dark.verified.gif)
+
+![Navigating the context menu](tests/RepoM.StartupPlugin.Demo.Tests/DemoContextMenuSnapshotTests.Video.Dark.verified.gif)
 
 For Windows, use the hotkeys <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd> to show RepoM.
 
@@ -52,17 +54,18 @@ How to define and use tags is described in the [Tags](docs/Tags.md) documentatio
 ## Search
 
 It is possible to filter or search for repositories using the search box at the top of RepoM.
+RepoM also supports quick filters, which let you save searches, re-use tag filters, and toggle built-in filters such as favorites and active repositories.
 See the [Search](docs/search.md) for more information.
 
 ## Ordering and Filtering
 
-The order of the repositories shown in RepoM is customizable. The default is alphabetical on the repository name. Read more about ordering [here](docs/_old/Ordering.md).
+The order of the repositories shown in RepoM is customizable. The default is alphabetical on the repository name. Read more in the [Ordering documentation](docs/_old/Ordering.md).
 
 The repositories shown in RepoM are filtered using the search box in RepoM. But the default set can also be configured using different presets.
 
 ## Global configuration
 
-When RepoM starts for the first time, a configuration file wil be created. Most of the properties can be adjusted using the UI but, at this moment, one property must be altered manually. Read more over [here](docs/_old/Settings.md).
+When RepoM starts for the first time, a configuration file wil be created. Most of the properties can be adjusted using the UI but, at this moment, one property must be altered manually. Read more in the [Settings documentation](docs/_old/Settings.md).
 
 ## Multi configuration
 
@@ -94,6 +97,15 @@ RepoM uses plugins to extend functionality. At this moment, when a plugin is ava
   - [WebBrowser](docs/plugin_repom.plugin.webbrowser.generated.md)
   - [WindowsExplorerGitInfo](docs/plugin_repom.plugin.windowsexplorergitinfo.generated.md)
   
+## Build from source
+
+On Windows, use the SDK specified in [global.json](global.json) to build and test [RepoM.slnx](RepoM.slnx):
+
+```powershell
+dotnet build RepoM.slnx
+dotnet test --solution RepoM.slnx --no-build
+```
+
 ## Credits
 
 RepoM is a fork of [RepoZ](https://github.com/awaescher/RepoZ), which was created by [Andreas Wäscher](https://github.com/awaescher).

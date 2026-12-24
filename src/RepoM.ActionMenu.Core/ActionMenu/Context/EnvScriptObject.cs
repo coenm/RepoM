@@ -33,7 +33,7 @@ internal sealed class EnvScriptObject : IScriptObject
         return _env.ContainsKey(member);
     }
 
-    public bool TryGetValue(TemplateContext context, SourceSpan span, string member, out object value)
+    public bool TryGetValue(TemplateContext? context, SourceSpan span, string member, out object? value)
     {
         if (_env.TryGetValue(member, out var s))
         {
@@ -41,7 +41,7 @@ internal sealed class EnvScriptObject : IScriptObject
             return true;
         }
 
-        value = null!;
+        value = null;
         return false;
     }
 
@@ -50,7 +50,7 @@ internal sealed class EnvScriptObject : IScriptObject
         return false;
     }
 
-    public bool TrySetValue(TemplateContext context, SourceSpan span, string member, object value, bool readOnly)
+    public bool TrySetValue(TemplateContext? context, SourceSpan span, string member, object? value, bool readOnly)
     {
         return false;
     }

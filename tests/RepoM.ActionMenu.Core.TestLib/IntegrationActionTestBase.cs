@@ -17,7 +17,6 @@ using SimpleInjector;
 using VerifyTests;
 using Xunit;
 
-[UsesEasyTestFile]
 public abstract class IntegrationActionTestBase
 {
     private protected readonly TestBootstrapper Bootstrapper;
@@ -54,6 +53,7 @@ public abstract class IntegrationActionTestBase
         Bootstrapper.RegisterActionMenuLibrary();
 
         Bootstrapper.Container.RegisterInstance(AppSettingsService);
+        Bootstrapper.Container.RegisterInstance(A.Fake<IApplicationEvents>());
 
         Bootstrapper.Container.Options.AllowOverridingRegistrations = true;
         Bootstrapper.Container.Options.EnableAutoVerification = false;

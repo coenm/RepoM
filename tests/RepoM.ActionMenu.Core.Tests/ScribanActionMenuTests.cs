@@ -3,8 +3,11 @@ namespace RepoM.ActionMenu.Core.Tests
     using System.Collections.Generic;
     using System.IO.Abstractions;
     using System.IO.Abstractions.TestingHelpers;
+    using System.Linq;
     using System.Text;
     using System.Threading.Tasks;
+    using AwesomeAssertions;
+    using FakeItEasy;
     using Microsoft.Extensions.Logging;
     using Microsoft.Extensions.Logging.Abstractions;
     using RepoM.ActionMenu.Core;
@@ -262,6 +265,34 @@ namespace RepoM.ActionMenu.Core.Tests
 
             // assert
             await Verifier.Verify(result);
+        }
+
+        [Fact]
+        public async Task WorktreeContext_ShouldExposeRootAndEnumerableWorktrees()
+        {
+            const string path = "C:\\WorktreeActions.yaml";
+            _container.GetInstance<IFileSystem>().File.WriteAllText(path,
+                """
+                action-menu:
+                - type: just-text@1
+                  name: '{{ repository.is_worktree }} {{ repository.root.path }} {{ repository.worktree_count }}'
+                - type: foreach@1
+                  enumerable: repository.worktrees
+                  variable: worktree
+                  actions:
+                  - type: just-text@1
+                    name: '{{ worktree.name }} {{ worktree.path }}'
+                """);
+            var repository = A.Fake<IRepository>();
+            A.CallTo(() => repository.IsWorktree).Returns(true);
+            A.CallTo(() => repository.WorktreeRootPath).Returns(@"C:\repos\main");
+            A.CallTo(() => repository.WorktreePaths).Returns([@"C:\repos\feature"]);
+            IUserInterfaceActionMenuFactory factory = Bootstrapper.GetUserInterfaceActionMenu(_container);
+
+            var result = await factory.CreateMenuListAsync(repository, path);
+
+            result.OfType<UserInterfaceRepositoryAction>().Select(action => action.Name)
+                .Should().Equal(@"true C:\repos\main 1", @"feature C:\repos\feature");
         }
     }
 }

@@ -1,7 +1,6 @@
 namespace RepoM.Plugin.AzureDevOps.ActionMenu.Model.ActionMenus.CreatePullRequest;
 
 using RepoM.ActionMenu.Interface.YamlModel;
-using RepoM.ActionMenu.Interface.YamlModel.ActionMenus;
 
 /// <summary>
 /// Action menu item to create a pull request in Azure Devops. This is the same as `v1` except it will also create pull requests when there are local changes.
@@ -13,7 +12,7 @@ using RepoM.ActionMenu.Interface.YamlModel.ActionMenus;
 /// <snippet name='azure-devops-create-pr@2-scenario03' mode='snippet' />
 /// </example>
 [RepositoryAction(TYPE_VALUE)]
-internal class RepositoryActionAzureDevOpsCreatePullRequestV2 : RepositoryActionAzureDevOpsCreatePullRequestV1, IMenuAction, IContext
+internal class RepositoryActionAzureDevOpsCreatePullRequestV2 : RepositoryActionAzureDevOpsCreatePullRequestV1, IMenuAction
 {
     public new const string TYPE_VALUE = "azure-devops-create-pr@2";
 

@@ -58,7 +58,9 @@ internal static class DocumentationGenerator
 
     public static async Task<string> GetScribanInitializersCSharpCodeAsync(IEnumerable<ActionMenuContextClassDescriptor> actionContextMenus, Template templateModule)
     {
-        var modules = actionContextMenus.OrderBy(x => x.ClassName).ToList();
+        var modules = actionContextMenus
+            .OrderBy(x => x.ClassName, StringComparer.Ordinal)
+            .ToList();
 
         var context = new TemplateContext
         {
@@ -133,7 +135,7 @@ internal class FileSystemTemplateLoader : ITemplateLoader
         }
     }
 
-    public async ValueTask<string> LoadAsync(TemplateContext context, SourceSpan callerSpan, string templatePath)
+    public async ValueTask<string?> LoadAsync(TemplateContext context, SourceSpan callerSpan, string templatePath)
     {
         if (string.IsNullOrEmpty(templatePath))
         {

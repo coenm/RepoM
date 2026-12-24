@@ -1,0 +1,19 @@
+steps:
+
+- pwsh: |
+    dotnet run --project tests\SystemTests\SystemTests.csproj --configuration $(BuildConfiguration) --no-build -- --report-trx --results-directory "$(Agent.TempDirectory)\SystemTests"
+    if ($LASTEXITCODE -ne 0) {
+      exit $LASTEXITCODE
+    }
+  displayName: Run SystemTests
+
+- task: PublishTestResults@2
+  displayName: Publish SystemTests results
+  condition: succeededOrFailed()
+  inputs:
+    testResultsFormat: VSTest
+    searchFolder: '$(Agent.TempDirectory)\SystemTests'
+    testResultsFiles: '*.trx'
+    testRunTitle: SystemTests (xUnit v3 / MTP)
+    failTaskOnFailedTests: true
+    failTaskOnMissingResultsFile: true

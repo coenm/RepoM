@@ -2,14 +2,17 @@ namespace RepoM.Core.Repositories.Tests.Scanning;
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.IO.Abstractions.TestingHelpers;
 using System.Linq;
 using System.Reactive.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
+using FakeItEasy;
 using Microsoft.Extensions.Logging.Abstractions;
 using RepoM.Core.Repositories.Scanning;
+using RepoM.Core.Plugin.RepositoryFinder;
 using Xunit;
 
 public class GitRepositoryScannerTests : IDisposable
@@ -35,11 +38,27 @@ public class GitRepositoryScannerTests : IDisposable
         _fileSystem.AddFile(@"c:\repos\myrepo\.git\HEAD", new MockFileData("ref: refs/heads/main"));
 
         // Act
-        IList<string> foundPaths = await _sut.Scan([@"c:\repos",]).ToList();
+        IList<string> foundPaths = await _sut.Scan([@"c:\repos",], TestContext.Current.CancellationToken    ).ToList();
 
         // Assert
         foundPaths.Should().ContainSingle();
         foundPaths[0].Should().Contain("HEAD");
+    }
+
+    [Fact]
+    public async Task Scan_ShouldUseChangedWorktreeSettingWithoutRecreatingScanner()
+    {
+        _fileSystem.AddFile(@"C:\repos\feature\.git", new MockFileData("gitdir: C:/repos/main/.git/worktrees/feature"));
+        bool enabled = false;
+        using var scanner = new GitRepositoryScanner(_fileSystem, NullLogger.Instance,
+            new GitRepositoryScannerSettings(1, includeWorktreeCandidatesProvider: () => enabled));
+
+        (await scanner.Scan([@"C:\repos"], TestContext.Current.CancellationToken).ToList()).Should().BeEmpty();
+        enabled = true;
+        (await scanner.Scan([@"C:\repos"], TestContext.Current.CancellationToken).ToList())
+            .Should().Equal(@"C:\repos\feature");
+        enabled = false;
+        (await scanner.Scan([@"C:\repos"], TestContext.Current.CancellationToken).ToList()).Should().BeEmpty();
     }
 
     [Fact]
@@ -52,17 +71,30 @@ public class GitRepositoryScannerTests : IDisposable
         _fileSystem.AddFile(@"c:\repos\repo2\.git\logs\HEAD", new MockFileData(""));
 
         // Act
-        IList<string> foundPaths = await _sut.Scan([@"c:\repos",]).ToList();
+        IList<string> foundPaths = await _sut.Scan([@"c:\repos",], TestContext.Current.CancellationToken).ToList();
 
         // Assert
         foundPaths.Should().HaveCount(2);
     }
 
     [Fact]
+    public async Task Scan_ShouldReportWorkerFailures()
+    {
+        _fileSystem.AddDirectory(@"C:\repos\child");
+        var skipper = A.Fake<IPathSkipper>();
+        A.CallTo(() => skipper.ShouldSkip(A<string>._)).Throws(new IOException("scan failed"));
+        using var scanner = new GitRepositoryScanner(_fileSystem, NullLogger.Instance, _settings, skipper);
+
+        Func<Task> scan = async () => await scanner.Scan([@"C:\repos"], TestContext.Current.CancellationToken).ToList();
+
+        await scan.Should().ThrowAsync<IOException>().WithMessage("scan failed");
+    }
+
+    [Fact]
     public async Task Scan_ShouldSkipNonExistentPaths()
     {
         // Act
-        IList<string> foundPaths = await _sut.Scan([@"c:\nonexistent",]).ToList();
+        IList<string> foundPaths = await _sut.Scan([@"c:\nonexistent",], TestContext.Current.CancellationToken).ToList();
 
         // Assert
         foundPaths.Should().BeEmpty();
@@ -76,7 +108,7 @@ public class GitRepositoryScannerTests : IDisposable
         _fileSystem.AddFile(@"c:\repos\node_modules\some-pkg\.git\logs\HEAD", new MockFileData(""));
 
         // Act
-        IList<string> foundPaths = await _sut.Scan([@"c:\repos",]).ToList();
+        IList<string> foundPaths = await _sut.Scan([@"c:\repos",], TestContext.Current.CancellationToken).ToList();
 
         // Assert
         foundPaths.Should().BeEmpty();
@@ -95,7 +127,7 @@ public class GitRepositoryScannerTests : IDisposable
         _fileSystem.AddFile($@"c:\repos\{dirName}\somerepo\.git\logs\HEAD", new MockFileData(""));
 
         // Act
-        IList<string> foundPaths = await _sut.Scan([@"c:\repos",]).ToList();
+        IList<string> foundPaths = await _sut.Scan([@"c:\repos",], TestContext.Current.CancellationToken).ToList();
 
         // Assert
         foundPaths.Should().BeEmpty();
@@ -110,7 +142,7 @@ public class GitRepositoryScannerTests : IDisposable
         _fileSystem.AddFile(@"c:\repos\myrepo\.git\HEAD", new MockFileData(""));
 
         // Act
-        IList<string> foundPaths = await _sut.Scan([@"c:\repos",]).ToList();
+        IList<string> foundPaths = await _sut.Scan([@"c:\repos",], TestContext.Current.CancellationToken).ToList();
 
         // Assert
         foundPaths.Should().ContainSingle();
@@ -125,7 +157,7 @@ public class GitRepositoryScannerTests : IDisposable
         _fileSystem.AddFile(@"c:\repos\myrepo\.git\HEAD", new MockFileData(""));
 
         // Act
-        IList<string> foundPaths = await _sut.Scan([@"c:\repos",]).ToList();
+        IList<string> foundPaths = await _sut.Scan([@"c:\repos",], TestContext.Current.CancellationToken).ToList();
 
         // Assert
         foundPaths.Should().ContainSingle();
@@ -142,7 +174,7 @@ public class GitRepositoryScannerTests : IDisposable
         _fileSystem.AddFile(@"c:\repos2\repoB\.git\logs\HEAD", new MockFileData(""));
 
         // Act
-        IList<string> foundPaths = await _sut.Scan([@"c:\repos1", @"c:\repos2",]).ToList();
+        IList<string> foundPaths = await _sut.Scan([@"c:\repos1", @"c:\repos2",], TestContext.Current.CancellationToken).ToList();
 
         // Assert
         foundPaths.Should().HaveCount(2);
@@ -156,7 +188,7 @@ public class GitRepositoryScannerTests : IDisposable
         _fileSystem.AddFile(@"c:\repos\org\team\project\.git\logs\HEAD", new MockFileData(""));
 
         // Act
-        IList<string> foundPaths = await _sut.Scan([@"c:\repos",]).ToList();
+        IList<string> foundPaths = await _sut.Scan([@"c:\repos",], TestContext.Current.CancellationToken).ToList();
 
         // Assert
         foundPaths.Should().ContainSingle();
@@ -200,7 +232,7 @@ public class GitRepositoryScannerTests : IDisposable
     public async Task Scan_ShouldCompleteEmpty_WhenAllRootsNonExistent()
     {
         // Act
-        IList<string> foundPaths = await _sut.Scan([@"c:\nope1", @"c:\nope2",]).ToList();
+        IList<string> foundPaths = await _sut.Scan([@"c:\nope1", @"c:\nope2",], TestContext.Current.CancellationToken).ToList();
 
         // Assert
         foundPaths.Should().BeEmpty();
@@ -210,7 +242,7 @@ public class GitRepositoryScannerTests : IDisposable
     public async Task Scan_ShouldCompleteEmpty_WhenEmptyPaths()
     {
         // Act
-        IList<string> foundPaths = await _sut.Scan([]).ToList();
+        IList<string> foundPaths = await _sut.Scan([], TestContext.Current.CancellationToken).ToList();
 
         // Assert
         foundPaths.Should().BeEmpty();
@@ -259,10 +291,10 @@ public class GitRepositoryScannerTests : IDisposable
         using var subscription = _sut.IsScanning.Subscribe(scanningValues.Add);
 
         // Act
-        IList<string> foundPaths = await _sut.Scan([@"c:\repos",]).ToList();
+        IList<string> foundPaths = await _sut.Scan([@"c:\repos",], TestContext.Current.CancellationToken).ToList();
 
         // Allow time for the async pipeline to emit final IsScanning=false
-        await Task.Delay(200);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
 
         // Assert
         foundPaths.Should().ContainSingle();
@@ -277,9 +309,50 @@ public class GitRepositoryScannerTests : IDisposable
         _fileSystem.AddDirectory(@"c:\repos\broken\.git");
 
         // Act
-        IList<string> foundPaths = await _sut.Scan([@"c:\repos",]).ToList();
+        IList<string> foundPaths = await _sut.Scan([@"c:\repos",], TestContext.Current.CancellationToken).ToList();
 
         // Assert
+        foundPaths.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Scan_ShouldFindGitFileCandidatesOnlyWhenEnabled()
+    {
+        _fileSystem.AddFile(@"c:\repos\feature\.git", new MockFileData("gitdir: ../main/.git/worktrees/feature"));
+        using var enabled = new GitRepositoryScanner(_fileSystem, NullLogger.Instance, new GitRepositoryScannerSettings(1, includeWorktreeCandidates: true));
+
+        IList<string> disabledPaths = await _sut.Scan([@"c:\repos"], TestContext.Current.CancellationToken).ToList();
+        IList<string> enabledPaths = await enabled.Scan([@"c:\repos"], TestContext.Current.CancellationToken).ToList();
+
+        disabledPaths.Should().BeEmpty();
+        enabledPaths.Should().Equal(@"c:\repos\feature");
+    }
+
+    [Fact]
+    public async Task Scan_ShouldFindBareCandidatesOnlyWhenEnabled()
+    {
+        _fileSystem.AddDirectory(@"c:\repos\bare.git\objects");
+        _fileSystem.AddDirectory(@"c:\repos\bare.git\refs");
+        _fileSystem.AddFile(@"c:\repos\bare.git\HEAD", new MockFileData("ref: refs/heads/main"));
+        _fileSystem.AddFile(@"c:\repos\bare.git\config", new MockFileData("[core]\n bare = true"));
+        using var enabled = new GitRepositoryScanner(_fileSystem, NullLogger.Instance, new GitRepositoryScannerSettings(1, includeWorktreeCandidates: true));
+
+        IList<string> disabledPaths = await _sut.Scan([@"c:\repos"], TestContext.Current.CancellationToken).ToList();
+        IList<string> enabledPaths = await enabled.Scan([@"c:\repos"], TestContext.Current.CancellationToken).ToList();
+
+        disabledPaths.Should().BeEmpty();
+        enabledPaths.Should().Equal(@"c:\repos\bare.git");
+    }
+
+    [Fact]
+    public async Task Scan_ShouldNotEmitIncompleteBareCandidate()
+    {
+        _fileSystem.AddDirectory(@"c:\repos\not-bare\objects");
+        _fileSystem.AddFile(@"c:\repos\not-bare\HEAD", new MockFileData("ref: refs/heads/main"));
+        using var enabled = new GitRepositoryScanner(_fileSystem, NullLogger.Instance, new GitRepositoryScannerSettings(1, includeWorktreeCandidates: true));
+
+        IList<string> foundPaths = await enabled.Scan([@"c:\repos"], TestContext.Current.CancellationToken).ToList();
+
         foundPaths.Should().BeEmpty();
     }
 
@@ -297,7 +370,7 @@ public class GitRepositoryScannerTests : IDisposable
         _fileSystem.AddFile(@"c:\repos\repo3\.git\logs\HEAD", new MockFileData(""));
 
         // Act
-        IList<string> foundPaths = await sut.Scan([@"c:\repos",]).ToList();
+        IList<string> foundPaths = await sut.Scan([@"c:\repos",], TestContext.Current.CancellationToken).ToList();
 
         // Assert
         foundPaths.Should().HaveCount(3);
@@ -310,7 +383,7 @@ public class GitRepositoryScannerTests : IDisposable
         _fileSystem.AddDirectory(@"c:\repos");
 
         // Act
-        IList<string> foundPaths = await _sut.Scan([@"c:\repos",]).ToList();
+        IList<string> foundPaths = await _sut.Scan([@"c:\repos",], TestContext.Current.CancellationToken).ToList();
 
         // Assert
         foundPaths.Should().BeEmpty();
@@ -327,7 +400,7 @@ public class GitRepositoryScannerTests : IDisposable
         _fileSystem.AddFile(@"c:\repos\myrepo\.git\modules\sub\.git\logs\HEAD", new MockFileData(""));
 
         // Act
-        IList<string> foundPaths = await _sut.Scan([@"c:\repos",]).ToList();
+        IList<string> foundPaths = await _sut.Scan([@"c:\repos",], TestContext.Current.CancellationToken).ToList();
 
         // Assert - only the top-level repo, not the nested one inside .git
         foundPaths.Should().ContainSingle();
@@ -341,8 +414,8 @@ public class GitRepositoryScannerTests : IDisposable
         _fileSystem.AddFile(@"c:\repos\repo1\.git\logs\HEAD", new MockFileData(""));
 
         // Act - start two scans sequentially
-        IList<string> result1 = await _sut.Scan([@"c:\repos",]).ToList();
-        IList<string> result2 = await _sut.Scan([@"c:\repos",]).ToList();
+        IList<string> result1 = await _sut.Scan([@"c:\repos",], TestContext.Current.CancellationToken).ToList();
+        IList<string> result2 = await _sut.Scan([@"c:\repos",], TestContext.Current.CancellationToken).ToList();
 
         // Assert - both should complete and find the repo
         result1.Should().ContainSingle();
@@ -357,7 +430,7 @@ public class GitRepositoryScannerTests : IDisposable
         _fileSystem.AddFile(@"c:\repos\myrepo\.git\logs\HEAD", new MockFileData(""));
 
         // Act - mix of valid and invalid root paths
-        IList<string> foundPaths = await _sut.Scan([@"c:\nonexistent", @"c:\repos", @"c:\alsonope",]).ToList();
+        IList<string> foundPaths = await _sut.Scan([@"c:\nonexistent", @"c:\repos", @"c:\alsonope",], TestContext.Current.CancellationToken).ToList();
 
         // Assert
         foundPaths.Should().ContainSingle();

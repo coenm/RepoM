@@ -130,6 +130,8 @@ public class ActionMenuMemberDescriptor : MemberDescriptor
 {
     // public RepositoryActionAttribute RepositoryActionAttribute { get; init; }
 
+    public bool IsOptional { get; set; }
+
     public bool IsTemplate { get; set; }
 
     public bool IsPredicate { get; set; }

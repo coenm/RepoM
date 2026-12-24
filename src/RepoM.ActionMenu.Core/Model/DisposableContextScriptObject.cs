@@ -135,7 +135,7 @@ internal sealed class DisposableContextScriptObject : IScriptObject, IScope
         return _inner.Contains(member);
     }
 
-    bool IScriptObject.TryGetValue(TemplateContext context, SourceSpan span, string member, out object value)
+    bool IScriptObject.TryGetValue(TemplateContext? context, SourceSpan span, string member, out object? value)
     {
         return _inner.TryGetValue(context, span, member, out value);
     }
@@ -145,7 +145,7 @@ internal sealed class DisposableContextScriptObject : IScriptObject, IScope
         return _inner.CanWrite(member);
     }
 
-    bool IScriptObject.TrySetValue(TemplateContext context, SourceSpan span, string member, object value, bool readOnly)
+    bool IScriptObject.TrySetValue(TemplateContext? context, SourceSpan span, string member, object? value, bool readOnly)
     {
         return _inner.TrySetValue(context, span, member, value, readOnly);
     }

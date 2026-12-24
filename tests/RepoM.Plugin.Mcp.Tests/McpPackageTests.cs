@@ -1,6 +1,7 @@
 namespace RepoM.Plugin.Mcp.Tests;
 
 using System;
+using AwesomeAssertions;
 using FakeItEasy;
 using Microsoft.Extensions.Logging;
 using RepoM.Core.Plugin;
@@ -17,7 +18,7 @@ public class McpPackageTests
         var sut = new McpPackage();
 
         // act & assert
-        Assert.Equal("McpPackage", sut.Name);
+        sut.Name.Should().Be("McpPackage");
     }
 
     [Fact]
@@ -32,8 +33,8 @@ public class McpPackageTests
         sut.RegisterServices(container);
 
         // assert
-        // implicit, Verify throws when container is not valid.
-        container.Verify(VerificationOption.VerifyAndDiagnose);
+        Action verify = () => container.Verify(VerificationOption.VerifyAndDiagnose);
+        verify.Should().NotThrow();
     }
 
     [Fact]
@@ -47,7 +48,8 @@ public class McpPackageTests
         sut.RegisterServices(container);
 
         // assert
-        Assert.Throws<InvalidOperationException>(() => container.Verify(VerificationOption.VerifyAndDiagnose));
+        Action verify = () => container.Verify(VerificationOption.VerifyAndDiagnose);
+        verify.Should().Throw<InvalidOperationException>();
     }
 
     private static void RegisterExternals(Container container)

@@ -63,11 +63,11 @@ Action opening a webbrowser with the provided url.
 
 Properties:
 
-- `name`: Name of the menu item. ([Text](repository_action_types.md#text))
+- `name`: Name of the menu item. ([Text](repository_action_types.md#text), optional)
 - `url`: The url to browse to. ([Text](repository_action_types.md#text))
 - `profile`: profile name used to select browser and browser profile ([Text](repository_action_types.md#text))
-- `context`: The context in which the action is available. ([Context](repository_action_types.md#context))
-- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate))
+- `context`: The context in which the action is available. ([Context](repository_action_types.md#context), optional)
+- `active`: Whether the menu item is enabled. ([Predicate](repository_action_types.md#predicate), optional, defaults to `true`)
 
 ### Example
 

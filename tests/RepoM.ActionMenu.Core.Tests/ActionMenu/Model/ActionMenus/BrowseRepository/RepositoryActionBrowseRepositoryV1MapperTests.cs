@@ -74,7 +74,7 @@ public class RepositoryActionBrowseRepositoryV1MapperTests
         _remotes.Clear();
 
         // act
-        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync();
+        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync(TestContext.Current.CancellationToken);
 
         // assert
         result.Should().BeEmpty();
@@ -86,7 +86,7 @@ public class RepositoryActionBrowseRepositoryV1MapperTests
         // arrange
 
         // act
-        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync();
+        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync(TestContext.Current.CancellationToken);
 
         // assert
         await Verifier.Verify(result, _verifySettings).IgnoreMembersWithType<IRepository>();
@@ -101,7 +101,7 @@ public class RepositoryActionBrowseRepositoryV1MapperTests
         _action.FirstOnly = firstOnly;
 
         // act
-        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync();
+        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync(TestContext.Current.CancellationToken);
 
         // assert
         await Verifier.Verify(result, _verifySettings).IgnoreMembersWithType<IRepository>().UseMethodName(nameof(SingleRemote));
@@ -115,7 +115,7 @@ public class RepositoryActionBrowseRepositoryV1MapperTests
         _remotes.Add(new Remote("second", "https://second.com"));
 
         // act
-        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync();
+        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync(TestContext.Current.CancellationToken);
 
         // assert
         await Verifier.Verify(result, _verifySettings).IgnoreMembersWithType<IRepository>().UseMethodName(nameof(SingleRemote));
@@ -129,7 +129,7 @@ public class RepositoryActionBrowseRepositoryV1MapperTests
         _remotes.Add(new Remote("second", "https://second.com"));
 
         // act
-        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync();
+        List<UserInterfaceRepositoryActionBase> result = await _sut.MapAsync(_action, _context, _repository).ToListAsync(TestContext.Current.CancellationToken);
 
         // assert
         result.Should().ContainSingle();

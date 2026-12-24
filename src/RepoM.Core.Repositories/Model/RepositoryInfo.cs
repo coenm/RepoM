@@ -39,6 +39,10 @@ public sealed class RepositoryInfo : IEquatable<RepositoryInfo>
 
     public bool IsBare { get; init; }
 
+    public string? WorktreePrimaryPath { get; set; }
+
+    public string[] WorktreePaths { get; set; } = [];
+
     public bool HasUnpushedChanges => (AheadBy ?? 0) > 0 ||
                                       (LocalUntracked ?? 0) > 0 ||
                                       (LocalModified ?? 0) > 0 ||
@@ -117,6 +121,8 @@ public sealed class RepositoryInfo : IEquatable<RepositoryInfo>
         }
 
         return SafePath == other.SafePath
+            && WorktreePrimaryPath == other.WorktreePrimaryPath
+            && WorktreePaths.SequenceEqual(other.WorktreePaths)
             && CurrentBranch == other.CurrentBranch
             && CurrentBranchHasUpstream == other.CurrentBranchHasUpstream
             && CurrentBranchIsDetached == other.CurrentBranchIsDetached

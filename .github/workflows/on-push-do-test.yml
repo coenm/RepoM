@@ -19,19 +19,19 @@ jobs:
   
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
+      with:
+        global-json-file: global.json
 
     - uses: dotnet/nbgv@master
       id: nbgv
 
     - name: Restore dependencies
-      run: dotnet restore
+      run: dotnet restore RepoM.slnx
 
     - name: Build
-      run: dotnet build -c debug --no-restore
+      run: dotnet build RepoM.slnx -c debug --no-restore
 
     - name: Test
       shell: pwsh
       run: |
-        Get-ChildItem -Path tests -Filter *.Tests.csproj -Recurse | ForEach-Object {
-          dotnet test $_.FullName -c debug --no-build --verbosity normal
-        }
+        dotnet test --solution RepoM.slnx -c debug --no-build

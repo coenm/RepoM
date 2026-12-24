@@ -52,7 +52,7 @@ internal class TemplateUpdatingNodeDeserializer<T> : INodeDeserializer where T :
                 }
             }
 
-            currentValue = prop.GetMethod!.Invoke(value, null);
+            currentValue = prop.GetMethod.Invoke(value, null);
 
             if (currentValue == null)
             {

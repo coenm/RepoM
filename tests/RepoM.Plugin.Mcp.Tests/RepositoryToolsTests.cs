@@ -2,6 +2,7 @@ namespace RepoM.Plugin.Mcp.Tests;
 
 using System.Collections.Generic;
 using System.Linq;
+using AwesomeAssertions;
 using FakeItEasy;
 using RepoM.Core.Plugin.Repository;
 using RepoM.Core.Repositories.Model;
@@ -28,7 +29,7 @@ public class RepositoryToolsTests
         var result = RepositoryTools.ListRepositories(_repositoryStore);
 
         // assert
-        Assert.Equal(2, result.Count);
+        result.Should().HaveCount(2);
     }
 
     [Fact]
@@ -41,8 +42,7 @@ public class RepositoryToolsTests
         var result = RepositoryTools.ListRepositories(_repositoryStore, nameFilter: "RepoA");
 
         // assert
-        Assert.Single(result);
-        Assert.Equal("RepoA", result[0].Name);
+        result.Should().ContainSingle().Which.Name.Should().Be("RepoA");
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public class RepositoryToolsTests
         var result = RepositoryTools.ListRepositories(_repositoryStore, nameFilter: "NonExistent");
 
         // assert
-        Assert.Empty(result);
+        result.Should().BeEmpty();
     }
 
     [Fact]
@@ -68,8 +68,7 @@ public class RepositoryToolsTests
         var result = RepositoryTools.FindRepositories(_repositoryStore, branch: "main");
 
         // assert
-        Assert.Single(result);
-        Assert.Equal("RepoA", result[0].Name);
+        result.Should().ContainSingle().Which.Name.Should().Be("RepoA");
     }
 
     [Fact]
@@ -82,8 +81,7 @@ public class RepositoryToolsTests
         var result = RepositoryTools.FindRepositories(_repositoryStore, hasLocalChanges: true);
 
         // assert
-        Assert.Single(result);
-        Assert.Equal("RepoB", result[0].Name);
+        result.Should().ContainSingle().Which.Name.Should().Be("RepoB");
     }
 
     [Fact]
@@ -97,7 +95,7 @@ public class RepositoryToolsTests
         var result = RepositoryTools.GetRepository(_repositoryStore, "c:/nonexistent");
 
         // assert
-        Assert.Null(result);
+        result.Should().BeNull();
     }
 
     [Fact]
@@ -112,8 +110,8 @@ public class RepositoryToolsTests
         var result = RepositoryTools.GetRepository(_repositoryStore, "C:/repos/RepoA");
 
         // assert
-        Assert.NotNull(result);
-        Assert.Equal("RepoA", result.Name);
+        result.Should().NotBeNull();
+        result!.Name.Should().Be("RepoA");
     }
 
     private static IEnumerable<RepositoryInfo> CreateSampleRepositories()

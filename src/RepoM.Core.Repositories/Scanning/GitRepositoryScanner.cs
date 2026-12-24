@@ -11,22 +11,27 @@ using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
+using RepoM.Core.Plugin.RepositoryFinder;
 
 public sealed class GitRepositoryScanner : IRepositoryScanner
 {
     private readonly IFileSystem _fileSystem;
     private readonly ILogger _logger;
+    private readonly IPathSkipper? _pathSkipper;
     private readonly BehaviorSubject<bool> _isScanning = new(false);
     private readonly int _degreeOfParallelism;
+    private readonly GitRepositoryScannerSettings _settings;
     private int _activeScanCount;
     private bool _disposed;
 
-    public GitRepositoryScanner(IFileSystem fileSystem, ILogger logger, GitRepositoryScannerSettings settings)
+    public GitRepositoryScanner(IFileSystem fileSystem, ILogger logger, GitRepositoryScannerSettings settings, IPathSkipper? pathSkipper = null)
     {
         _fileSystem = fileSystem ?? throw new ArgumentNullException(nameof(fileSystem));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         ArgumentNullException.ThrowIfNull(settings);
         _degreeOfParallelism = settings.DegreeOfParallelism;
+        _settings = settings;
+        _pathSkipper = pathSkipper;
     }
 
     public IObservable<bool> IsScanning => _isScanning.AsObservable().DistinctUntilChanged();
@@ -67,12 +72,15 @@ public sealed class GitRepositoryScanner : IRepositoryScanner
                 finally
                 {
                     DecrementScanCount();
-                    _logger.LogDebug("IsScanning = {IsScanning} (activeScanCount after decrement)", _isScanning.Value);
+                    if (_logger.IsEnabled(LogLevel.Debug))
+                    {
+                        _logger.LogDebug("IsScanning = {IsScanning} (activeScanCount after decrement)", _isScanning.Value);
+                    }
                     cts.Dispose();
                 }
             }, CancellationToken.None);
 
-            return Disposable.Create(() => cts.Cancel()); // cts is disposed in the task's finally block
+            return Disposable.Create(cts.Cancel); // cts is disposed in the task's finally block
         });
     }
 
@@ -125,19 +133,9 @@ public sealed class GitRepositoryScanner : IRepositoryScanner
                     {
                         if (workQueue.TryDequeue(out var current))
                         {
-                            Interlocked.Increment(ref activeWorkers);
-                            spinWait.Reset();
-                            try
-                            {
-                                ProcessDirectory(current, workQueue, channel.Writer, ct);
-                            }
-                            catch (OperationCanceledException)
+                            if (ProcessQueuedWorkItem(spinWait, current, workQueue, channel, ref activeWorkers, ct))
                             {
                                 return;
-                            }
-                            finally
-                            {
-                                Interlocked.Decrement(ref activeWorkers);
                             }
                         }
                         else
@@ -190,6 +188,27 @@ public sealed class GitRepositoryScanner : IRepositoryScanner
 
         // Wait for reader to drain
         await readerTask.ConfigureAwait(false);
+        await Task.WhenAll(workers).ConfigureAwait(false);
+    }
+
+    private bool ProcessQueuedWorkItem(SpinWait spinWait, string current, ConcurrentQueue<string> workQueue, Channel<string> channel, ref int activeWorkers, CancellationToken ct)
+    {
+        Interlocked.Increment(ref activeWorkers);
+        spinWait.Reset();
+        try
+        {
+            ProcessDirectory(current, workQueue, channel.Writer, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            return true;
+        }
+        finally
+        {
+            Interlocked.Decrement(ref activeWorkers);
+        }
+
+        return false;
     }
 
     private void ProcessDirectory(string current, ConcurrentQueue<string> workQueue, ChannelWriter<string> writer, CancellationToken ct)
@@ -198,45 +217,67 @@ public sealed class GitRepositoryScanner : IRepositoryScanner
 
         if (IsGitRepository(current))
         {
-            var headPath = _fileSystem.Path.Combine(current, ".git", "logs", "HEAD");
-            if (_fileSystem.File.Exists(headPath))
-            {
-                writer.TryWrite(headPath);
-            }
-            else
-            {
-                var gitHeadPath = _fileSystem.Path.Combine(current, ".git", "HEAD");
-                if (_fileSystem.File.Exists(gitHeadPath))
-                {
-                    writer.TryWrite(gitHeadPath);
-                }
-            }
+            ProcessGitRepository(current, writer);
+        }
+        else if (_settings.IncludeWorktreeCandidates && IsBareRepositoryCandidate(current))
+        {
+            writer.TryWrite(current);
         }
 
-        string[] subdirectories;
-        try
+        foreach (var dir in GetSubdirectories(current))
         {
-            subdirectories = _fileSystem.Directory.GetDirectories(current);
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return;
-        }
-        catch (System.IO.DirectoryNotFoundException)
-        {
-            return;
-        }
-
-        foreach (var subdir in subdirectories)
-        {
-            var dirName = _fileSystem.Path.GetFileName(subdir);
+            var dirName = _fileSystem.Path.GetFileName(dir);
 
             if (ShouldSkipDirectory(dirName))
             {
                 continue;
             }
 
-            workQueue.Enqueue(subdir);
+            if (_pathSkipper?.ShouldSkip(dir) == true)
+            {
+                continue;
+            }
+
+            workQueue.Enqueue(dir);
+        }
+    }
+
+    private string[] GetSubdirectories(string current)
+    {
+        try
+        {
+            return _fileSystem.Directory.GetDirectories(current);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return [];
+        }
+        catch (System.IO.DirectoryNotFoundException)
+        {
+            return [];
+        }
+    }
+
+    private void ProcessGitRepository(string current, ChannelWriter<string> writer)
+    {
+        var gitPath = _fileSystem.Path.Combine(current, ".git");
+        if (_settings.IncludeWorktreeCandidates && _fileSystem.File.Exists(gitPath))
+        {
+            writer.TryWrite(current);
+            return;
+        }
+
+        var headPath = _fileSystem.Path.Combine(gitPath, "logs", "HEAD");
+        if (_fileSystem.File.Exists(headPath))
+        {
+            writer.TryWrite(headPath);
+            return;
+        }
+
+        var gitHeadPath = _fileSystem.Path.Combine(gitPath, "HEAD");
+        if (_fileSystem.File.Exists(gitHeadPath))
+        {
+            writer.TryWrite(gitHeadPath);
         }
     }
 
@@ -244,6 +285,14 @@ public sealed class GitRepositoryScanner : IRepositoryScanner
     {
         var gitDir = _fileSystem.Path.Combine(path, ".git");
         return _fileSystem.Directory.Exists(gitDir) || _fileSystem.File.Exists(gitDir);
+    }
+
+    private bool IsBareRepositoryCandidate(string path)
+    {
+        return _fileSystem.File.Exists(_fileSystem.Path.Combine(path, "HEAD"))
+            && _fileSystem.File.Exists(_fileSystem.Path.Combine(path, "config"))
+            && _fileSystem.Directory.Exists(_fileSystem.Path.Combine(path, "objects"))
+            && _fileSystem.Directory.Exists(_fileSystem.Path.Combine(path, "refs"));
     }
 
     private static bool ShouldSkipDirectory(string dirName)

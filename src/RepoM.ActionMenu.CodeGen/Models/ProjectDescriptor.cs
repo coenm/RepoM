@@ -2,6 +2,7 @@ namespace RepoM.ActionMenu.CodeGen.Models;
 
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using RepoM.Core.Plugin.AssemblyInformation;
 using Scriban.Runtime;
 
@@ -72,6 +73,9 @@ public sealed class ProjectDescriptor
     /// When the project is a plugin, it might have some configuration.
     /// </summary>
     public bool HasConfiguration => ConfigurationClasses.Count > 0;
+
+    public ModuleConfigurationClassDescriptor? DefaultConfiguration =>
+        ConfigurationClasses.SingleOrDefault(static configuration => !string.IsNullOrWhiteSpace(configuration.DefaultValueJson));
 
     [ScriptMemberIgnore]
     public void SetPackageInformation(PackageAttribute attribute)

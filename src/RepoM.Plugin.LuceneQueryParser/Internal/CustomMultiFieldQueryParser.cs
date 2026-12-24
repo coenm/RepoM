@@ -18,16 +18,13 @@ internal class CustomMultiFieldQueryParser : MultiFieldQueryParser
 
     protected override Query GetBooleanQuery(IList<BooleanClause> clauses, bool disableCoord)
     {
-        if (clauses.Count == 1)
+        if (clauses.Count == 1 && clauses[0] is BooleanClause booleanClause)
         {
-            if (clauses[0] is BooleanClause booleanClause)
-            {
-                WrappedBooleanClause wrappedBooleanClause = booleanClause.IsProhibited
-                    ? new NotBooleanClause(booleanClause)
-                    : new WrappedBooleanClause(booleanClause);
-                clauses[0] = new SetBooleanClause(wrappedBooleanClause) { Mode = SetBooleanClause.BoolMode.And, };
-                clauses.Add(_dummy); 
-            }
+            WrappedBooleanClause wrappedBooleanClause = booleanClause.IsProhibited
+                ? new NotBooleanClause(booleanClause)
+                : new WrappedBooleanClause(booleanClause);
+            clauses[0] = new SetBooleanClause(wrappedBooleanClause) { Mode = SetBooleanClause.BoolMode.And, };
+            clauses.Add(_dummy);
         }
 
         if (clauses[0] is not SetBooleanClause setBooleanClause)

@@ -45,7 +45,7 @@ internal sealed class EnvSetScriptObject : IScriptObject, IDisposable
         return GetMembers().Contains(member);
     }
 
-    public bool TryGetValue(TemplateContext context, SourceSpan span, string member, out object value)
+    public bool TryGetValue(TemplateContext? context, SourceSpan span, string member, out object? value)
     {
         EnvScriptObject? result = GetFirstForMember(member);
 
@@ -56,6 +56,7 @@ internal sealed class EnvSetScriptObject : IScriptObject, IDisposable
         }
 
         return result.TryGetValue(context, span, member, out value);
+
     }
 
     public bool CanWrite(string member)
@@ -63,7 +64,7 @@ internal sealed class EnvSetScriptObject : IScriptObject, IDisposable
         return false;
     }
 
-    public bool TrySetValue(TemplateContext context, SourceSpan span, string member, object value, bool readOnly)
+    public bool TrySetValue(TemplateContext? context, SourceSpan span, string member, object? value, bool readOnly)
     {
         return false;
     }

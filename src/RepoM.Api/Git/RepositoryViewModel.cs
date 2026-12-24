@@ -1,6 +1,7 @@
 namespace RepoM.Api.Git;
 
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
@@ -32,6 +33,20 @@ public sealed class RepositoryViewModel : IRepositoryView, INotifyPropertyChange
     private static readonly PropertyChangedEventArgs _tagsArgs = new(nameof(Tags));
     private static readonly PropertyChangedEventArgs _isMonitoredArgs = new(nameof(IsMonitored));
     private static readonly PropertyChangedEventArgs _isFavoriteArgs = new(nameof(IsFavorite));
+    private static readonly PropertyChangedEventArgs _isWorktreeArgs = new(nameof(IsWorktree));
+    private static readonly PropertyChangedEventArgs _worktreePrimaryPathArgs = new(nameof(WorktreePrimaryPath));
+    private static readonly PropertyChangedEventArgs _hasWorktreesArgs = new(nameof(HasWorktrees));
+    private static readonly PropertyChangedEventArgs _worktreeCountArgs = new(nameof(WorktreeCount));
+    private static readonly PropertyChangedEventArgs _hasLocalChangesArgs = new(nameof(HasLocalChanges));
+    private static readonly PropertyChangedEventArgs _hasAheadCommitsArgs = new(nameof(HasAheadCommits));
+    private static readonly PropertyChangedEventArgs _hasBehindCommitsArgs = new(nameof(HasBehindCommits));
+    private static readonly PropertyChangedEventArgs _hasUnknownStatusArgs = new(nameof(HasUnknownStatus));
+    private static readonly PropertyChangedEventArgs _isUpstreamMissingArgs = new(nameof(IsUpstreamMissing));
+    private static readonly PropertyChangedEventArgs _areWorktreesExpandedArgs = new(nameof(AreWorktreesExpanded));
+    private static readonly PropertyChangedEventArgs _showAllWorktreesArgs = new(nameof(ShowAllWorktrees));
+    private static readonly PropertyChangedEventArgs _isFamilyFilteringArgs = new(nameof(IsFamilyFiltering));
+    private static readonly PropertyChangedEventArgs _isContextOnlyArgs = new(nameof(IsContextOnly));
+    private static readonly PropertyChangedEventArgs _isExpandedArgs = new(nameof(IsExpanded));
     private readonly IFavoriteService _favoriteService;
     private readonly IRepositoryMonitoringService _monitoringService;
     private readonly IRepositoryMonitoringEvents _monitoringEvents;
@@ -41,6 +56,11 @@ public sealed class RepositoryViewModel : IRepositoryView, INotifyPropertyChange
     private string? _cachedRepositoryStatus;
     private string? _cachedRepositoryStatusWithBranch;
     private bool _isSynchronizing;
+    private bool _isExpanded = true;
+    private bool _areWorktreesExpanded = true;
+    private bool _showAllWorktrees;
+    private bool _isFamilyFiltering;
+    private bool _isContextOnly;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -100,6 +120,14 @@ public sealed class RepositoryViewModel : IRepositoryView, INotifyPropertyChange
 
     private void NotifyCollectionProperties(RepositoryInfo oldInfo, RepositoryInfo newInfo)
     {
+        if (oldInfo.WorktreePrimaryPath != newInfo.WorktreePrimaryPath || !oldInfo.WorktreePaths.SequenceEqual(newInfo.WorktreePaths))
+        {
+            PropertyChanged?.Invoke(this, _isWorktreeArgs);
+            PropertyChanged?.Invoke(this, _worktreePrimaryPathArgs);
+            PropertyChanged?.Invoke(this, _hasWorktreesArgs);
+            PropertyChanged?.Invoke(this, _worktreeCountArgs);
+        }
+
         if (!oldInfo.Branches.SequenceEqual(newInfo.Branches))
         {
             PropertyChanged?.Invoke(this, _branchesArgs);
@@ -114,6 +142,12 @@ public sealed class RepositoryViewModel : IRepositoryView, INotifyPropertyChange
 
     private void NotifyDerivedProperties(RepositoryInfo oldInfo, RepositoryInfo newInfo)
     {
+        NotifyIfChanged(oldInfo.HasLocalChanges, newInfo.HasLocalChanges, _hasLocalChangesArgs);
+        NotifyIfChanged(HasAhead(oldInfo), HasAhead(newInfo), _hasAheadCommitsArgs);
+        NotifyIfChanged(HasBehind(oldInfo), HasBehind(newInfo), _hasBehindCommitsArgs);
+        NotifyIfChanged(IsStatusUnknown(oldInfo), IsStatusUnknown(newInfo), _hasUnknownStatusArgs);
+        NotifyIfChanged(HasNoUpstream(oldInfo), HasNoUpstream(newInfo), _isUpstreamMissingArgs);
+
         // Status depends on multiple fields; always notify when the status code changed.
         if (oldInfo.GetStatusCode() != newInfo.GetStatusCode())
         {
@@ -156,6 +190,75 @@ public sealed class RepositoryViewModel : IRepositoryView, INotifyPropertyChange
 
     public bool IsFavorite => _favoriteService.IsFavorite(_info.SafePath);
 
+    public bool IsWorktree => _info.WorktreePrimaryPath != null;
+
+    public string? WorktreePrimaryPath => _info.WorktreePrimaryPath;
+
+    public IReadOnlyList<string> WorktreePaths => _info.WorktreePaths;
+
+    public bool HasWorktrees => !IsWorktree && _info.WorktreePaths.Length > 0;
+
+    public int WorktreeCount => HasWorktrees ? _info.WorktreePaths.Length : 0;
+
+    public bool AreWorktreesExpanded
+    {
+        get => _areWorktreesExpanded;
+        set
+        {
+            if (_areWorktreesExpanded == value) return;
+            _areWorktreesExpanded = value;
+            PropertyChanged?.Invoke(this, _areWorktreesExpandedArgs);
+        }
+    }
+
+    public bool ShowAllWorktrees
+    {
+        get => _showAllWorktrees;
+        set
+        {
+            if (_showAllWorktrees == value) return;
+            _showAllWorktrees = value;
+            PropertyChanged?.Invoke(this, _showAllWorktreesArgs);
+        }
+    }
+
+    public bool IsFamilyFiltering
+    {
+        get => _isFamilyFiltering;
+        set
+        {
+            if (_isFamilyFiltering == value) return;
+            _isFamilyFiltering = value;
+            PropertyChanged?.Invoke(this, _isFamilyFilteringArgs);
+        }
+    }
+
+    public bool IsContextOnly
+    {
+        get => _isContextOnly;
+        set
+        {
+            if (_isContextOnly == value) return;
+            _isContextOnly = value;
+            PropertyChanged?.Invoke(this, _isContextOnlyArgs);
+        }
+    }
+
+    public bool IsExpanded
+    {
+        get => _isExpanded;
+        set
+        {
+            if (_isExpanded == value)
+            {
+                return;
+            }
+
+            _isExpanded = value;
+            PropertyChanged?.Invoke(this, _isExpandedArgs);
+        }
+    }
+
     public void ToggleFavorite()
     {
         _favoriteService.SetFavorite(_info.SafePath, !IsFavorite);
@@ -186,6 +289,30 @@ public sealed class RepositoryViewModel : IRepositoryView, INotifyPropertyChange
     public string AheadBy => NullableIntToString(_info.AheadBy);
 
     public string BehindBy => NullableIntToString(_info.BehindBy);
+
+    public bool HasLocalChanges => _info.HasLocalChanges;
+
+    public bool HasAheadCommits => HasAhead(_info);
+
+    public bool HasBehindCommits => HasBehind(_info);
+
+    public bool HasUnknownStatus => IsStatusUnknown(_info);
+
+    public bool IsUpstreamMissing => HasNoUpstream(_info);
+
+    private static bool HasAhead(RepositoryInfo info) => info.CurrentBranchHasUpstream && info.AheadBy > 0;
+
+    private static bool HasBehind(RepositoryInfo info) => info.CurrentBranchHasUpstream && info.BehindBy > 0;
+
+    private static bool HasNoUpstream(RepositoryInfo info) =>
+        !info.IsBare && !string.IsNullOrEmpty(info.CurrentBranch) && !info.CurrentBranchHasUpstream;
+
+    private static bool IsStatusUnknown(RepositoryInfo info) =>
+        !info.WasFound
+        || string.IsNullOrEmpty(info.CurrentBranch)
+        || (!info.IsBare && (info.LocalUntracked is null || info.LocalModified is null || info.LocalMissing is null
+            || info.LocalAdded is null || info.LocalStaged is null || info.LocalRemoved is null))
+        || (info.CurrentBranchHasUpstream && (info.AheadBy is null || info.BehindBy is null));
 
     public string[] Branches => _info.Branches ?? [];
 
