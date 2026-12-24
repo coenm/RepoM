@@ -4,4 +4,9 @@
     <!-- A design-time markup pass must not remove BAML used by the regular build. -->
     <IntermediateOutputPath>$(IntermediateOutputPath)design-time\</IntermediateOutputPath>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(RepoMCodeGenGeneratedFilesRoot)' != ''">
+    <!-- Broslyn needs the generated sources to reconstruct complete compilations. -->
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+    <CompilerGeneratedFilesOutputPath>$(RepoMCodeGenGeneratedFilesRoot)\$(MSBuildProjectName)\$(TargetFramework)</CompilerGeneratedFilesOutputPath>
+  </PropertyGroup>
 </Project>
