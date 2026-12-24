@@ -43,14 +43,16 @@ internal abstract class ExplorerWindowActor
                 var fullName = window.GetPropertyValue<string>("FullName");
                 var executable = Path.GetFileName(fullName);
 
-                if (string.Equals(executable, "explorer.exe", StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(executable, "explorer.exe", StringComparison.OrdinalIgnoreCase))
                 {
-                    // thanks http://docwiki.embarcadero.com/Libraries/Seattle/en/SHDocVw.IWebBrowser2_Properties
-                    var hwnd = window.GetPropertyValue<long>("hwnd");
-                    var locationUrl = window.GetPropertyValue<string>("LocationURL");
-
-                    Act((IntPtr)hwnd, locationUrl);
+                    continue;
                 }
+
+                // thanks http://docwiki.embarcadero.com/Libraries/Seattle/en/SHDocVw.IWebBrowser2_Properties
+                var hwnd = window.GetPropertyValue<long>("hwnd");
+                var locationUrl = window.GetPropertyValue<string>("LocationURL");
+
+                Act(checked((IntPtr)hwnd), locationUrl);
             }
         }
         catch (System.Runtime.InteropServices.COMException)

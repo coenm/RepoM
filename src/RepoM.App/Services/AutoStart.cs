@@ -14,13 +14,21 @@ internal static class AutoStart
     {
         RegistryKey? key = Registry.CurrentUser.OpenSubKey(REG_KEY, true);
 
-        if (startup)
+        if (key == null)
         {
-            key?.SetValue(appName, GetAppPath());
+            return;
         }
-        else
+
+        using (key)
         {
-            key?.DeleteValue(appName, false);
+            if (startup)
+            {
+                key.SetValue(appName, GetAppPath());
+            }
+            else
+            {
+                key.DeleteValue(appName, false);
+            }
         }
     }
 

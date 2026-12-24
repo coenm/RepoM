@@ -223,11 +223,7 @@ public sealed class WorktreePreviewEntry : INotifyPropertyChanged
 
     public bool CanChangeDisplayMode => !_isFiltering;
 
-    public WorktreePreviewDisplayMode DisplayedMode => _isFiltering
-        ? HasWorktrees && _hasMatchingChildren
-            ? WorktreePreviewDisplayMode.ExtendedWithWorktrees
-            : WorktreePreviewDisplayMode.Extended
-        : DisplayMode;
+    public WorktreePreviewDisplayMode DisplayedMode => _isFiltering ? FilteredMode : DisplayMode;
 
     public bool AreDetailsVisible => DisplayedMode != WorktreePreviewDisplayMode.Minimal;
 
@@ -240,7 +236,7 @@ public sealed class WorktreePreviewEntry : INotifyPropertyChanged
         {
             if (!Enum.IsDefined(value) || (value == WorktreePreviewDisplayMode.ExtendedWithWorktrees && !HasWorktrees))
             {
-                throw new ArgumentOutOfRangeException(nameof(value), value, "The display mode must be supported by this entry.");
+                throw new ArgumentOutOfRangeException(nameof(DisplayMode), value, @"The display mode must be supported by this entry.");
             }
 
             if (_displayMode == value)
@@ -283,6 +279,11 @@ public sealed class WorktreePreviewEntry : INotifyPropertyChanged
             OnPropertyChanged(_isFavoriteChangedArgs);
         }
     }
+
+    private WorktreePreviewDisplayMode FilteredMode =>
+        HasWorktrees && _hasMatchingChildren
+            ? WorktreePreviewDisplayMode.ExtendedWithWorktrees
+            : WorktreePreviewDisplayMode.Extended;
 
     internal bool Matches(string query)
     {

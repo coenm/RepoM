@@ -662,7 +662,7 @@ public class RepositoryFrontendTests
         radar.IsChecked.Should().BeTrue();
         ((SolidColorBrush)radar.Foreground).Color.Should().NotBe(offColor);
         branch.Text.Should().Be("   feature/a-very-long-branch-name-that-must-be-truncated");
-        heading.ActualWidth.Should().BeGreaterThan(0);
+        heading.ActualWidth.Should().BePositive();
         var name = (Run)heading.Inlines.FirstInline;
         name.NextInline.Should().BeSameAs(branch);
         name.FontSize.Should().Be(17);

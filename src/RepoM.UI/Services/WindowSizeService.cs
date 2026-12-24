@@ -126,6 +126,11 @@ internal class WindowSizeService : IDisposable
 
     public void Dispose()
     {
+        Dispose(true);
+    }
+
+    protected virtual void Dispose(bool disposing)
+    {
         _registrationWindowSizeChanged?.Dispose();
         _registrationWindowSizeChanged = null;
         _registrationDisplaySettingsChanged?.Dispose();

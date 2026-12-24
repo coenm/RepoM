@@ -64,7 +64,11 @@ public sealed class RepositorySnapshotStore : IRepositorySnapshotStore
         }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "Could not load repository snapshot from '{File}'", _filePath);
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug(ex, "Could not load repository snapshot from '{File}'", _filePath);
+            }
+
             return [];
         }
     }
@@ -96,7 +100,10 @@ public sealed class RepositorySnapshotStore : IRepositorySnapshotStore
         }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "Could not save repository snapshot to '{File}'", _filePath);
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug(ex, "Could not save repository snapshot to '{File}'", _filePath);
+            }
         }
     }
 

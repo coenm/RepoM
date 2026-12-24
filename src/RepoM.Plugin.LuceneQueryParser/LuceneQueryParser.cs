@@ -46,7 +46,11 @@ public class LuceneQueryParser : INamedQueryParser
         }
         catch (Lucene.Net.QueryParsers.Classic.ParseException e)
         {
-            _logger.LogDebug(e, "Parse exception '{Text}' could not be parsed", text);
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug(e, "Parse exception '{Text}' could not be parsed", text);
+            }
+            
             throw new ParseException("Could not parse text", text, e);
         }
         catch (Exception e)

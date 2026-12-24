@@ -124,7 +124,10 @@ internal sealed class HeidiConfigurationService : IHeidiConfigurationService, ID
     {
         try
         {
-            _logger.LogDebug("Filename {Name} {Type} ({FullPath})", e.Name, e.ChangeType, e.FullPath);
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug("Filename {Name} {Type} ({FullPath})", e.Name, e.ChangeType, e.FullPath);
+            }
 
             // for now, check exact path and file
             if (!e.FullPath.Equals(_heidiConfigFile, StringComparison.OrdinalIgnoreCase))
@@ -134,18 +137,18 @@ internal sealed class HeidiConfigurationService : IHeidiConfigurationService, ID
             }
 
             List<HeidiSingleDatabaseConfiguration> heidiDatabases = await _reader.ParseAsync(e.FullPath).ConfigureAwait(false);
-            var repoHeids = new List<RepoHeidi>();
+            var repoHeidiItems = new List<RepoHeidi>();
 
             foreach (HeidiSingleDatabaseConfiguration c in heidiDatabases)
             {
                 if (_repositoryExtractor.TryExtract(c, out RepoHeidi? repoHeidi))
                 {
-                    repoHeids.Add(repoHeidi.Value);
+                    repoHeidiItems.Add(repoHeidi.Value);
                 }
             }
 
             var newResult = new Dictionary<string, List<RepositoryHeidiConfiguration>>();
-            foreach (RepoHeidi repository in repoHeids)
+            foreach (RepoHeidi repository in repoHeidiItems)
             {
                 var item = new RepositoryHeidiConfiguration(
                     repository,

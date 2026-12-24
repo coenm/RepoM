@@ -77,10 +77,11 @@ public sealed class LibGit2SharpRepositoryInfoReaderTests : IDisposable
         {
             A.CallTo(_logger).Where(call => call.Method.Name == nameof(ILogger.Log)
                     && call.Arguments[2]!.ToString()!.Contains("stage=status;", StringComparison.Ordinal))
-                .Invokes(() => cts.Cancel());
+                .Invokes(cts.Cancel);
 
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _sut.ReadAsync(_directory.FullName, cts.Token));
-
+            var readTask = () => _sut.ReadAsync(_directory.FullName, cts.Token);
+            await readTask.Should().ThrowAsync<OperationCanceledException>();
+            
             A.CallTo(() => _tags.GetTagsAsync(A<IRepository>._)).MustNotHaveHappened();
             LogMessages().Should().Contain(message => message.Contains("stage=total;", StringComparison.Ordinal)
                 && message.Contains("outcome=cancelled", StringComparison.Ordinal));
@@ -99,10 +100,12 @@ public sealed class LibGit2SharpRepositoryInfoReaderTests : IDisposable
         var cts = new CancellationTokenSource();
         try
         {
-            A.CallTo(() => _tags.GetTagsAsync(A<IRepository>._)).Invokes(() => cts.Cancel())
+            A.CallTo(() => _tags.GetTagsAsync(A<IRepository>._))
+                .Invokes(cts.Cancel)
                 .Returns(Task.FromResult<IEnumerable<string>>([]));
 
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _sut.ReadAsync(_directory.FullName, cts.Token));
+            var readTask = () => _sut.ReadAsync(_directory.FullName, cts.Token);
+            await readTask.Should().ThrowAsync<OperationCanceledException>();
 
             LogMessages().Should().Contain(message => message.Contains("stage=repom-tags;", StringComparison.Ordinal)
                 && message.Contains("outcome=cancelled", StringComparison.Ordinal));
@@ -117,9 +120,11 @@ public sealed class LibGit2SharpRepositoryInfoReaderTests : IDisposable
     [Fact]
     public async Task ReadAsync_ShouldLogAndPropagateTagFailure()
     {
-        A.CallTo(() => _tags.GetTagsAsync(A<IRepository>._)).ThrowsAsync(new InvalidOperationException("tag failure"));
+        var exception = new InvalidOperationException("tag failure");
+        A.CallTo(() => _tags.GetTagsAsync(A<IRepository>._)).ThrowsAsync(exception);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.ReadAsync(_directory.FullName, TestContext.Current.CancellationToken));
+        var readTask = () => _sut.ReadAsync(_directory.FullName, TestContext.Current.CancellationToken);
+        (await readTask.Should().ThrowAsync<InvalidOperationException>()).Which.Should().BeSameAs(exception);
 
         LogMessages().Should().Contain(message => message.Contains("stage=repom-tags;", StringComparison.Ordinal)
             && message.Contains("outcome=failed", StringComparison.Ordinal));
@@ -302,7 +307,9 @@ public sealed class LibGit2SharpRepositoryInfoReaderTests : IDisposable
         var read = sut.ReadAsync(_directory.FullName, cts.Token);
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
         await cts.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None));
+        
+        var act = () => read.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+        await act.Should().ThrowAsync<OperationCanceledException>();
 
         A.CallTo(() => _tags.GetTagsAsync(A<IRepository>._)).MustNotHaveHappened();
     }
@@ -329,9 +336,10 @@ public sealed class LibGit2SharpRepositoryInfoReaderTests : IDisposable
         var commander = CreateCommander();
         using var cts = new CancellationTokenSource();
         var command = commander.CommandAsync(_directory.FullName, cts.Token, "repom-test-wait");
-        cts.Cancel();
+        await cts.CancelAsync();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => command.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None));
+        var task = () => command.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await task.Should().ThrowAsync<OperationCanceledException>();
     }
 
     [Fact]
@@ -409,8 +417,10 @@ public sealed class LibGit2SharpRepositoryInfoReaderTests : IDisposable
         result.BehindBy.Should().BeNull();
     }
 
-    private ProcessExecutingGitCommander CreateCommander() =>
-        new(_logger, A.Fake<IAppSettingsService>(), new FileSystem());
+    private ProcessExecutingGitCommander CreateCommander()
+    {
+        return new(_logger, A.Fake<IAppSettingsService>(), new FileSystem());
+    }
 
     private string[] LogMessages()
     {

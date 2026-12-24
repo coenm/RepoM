@@ -8,18 +8,18 @@ using System.Text;
 [SuppressMessage("ReSharper", "InconsistentNaming")]
 [SuppressMessage("Style", "IDE1006:Naming Styles", Justification = "Reviewed")]
 [SuppressMessage("ReSharper", "IdentifierTypo")]
-internal static class WindowHelper
+internal static partial class WindowHelper
 {
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+    [LibraryImport("user32.dll", SetLastError = true)]
+    private static partial uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 
-    [DllImport("user32.dll")]
-    private static extern IntPtr GetForegroundWindow();
+    [LibraryImport("user32.dll")]
+    private static partial IntPtr GetForegroundWindow();
 
-    [DllImport("user32.dll", EntryPoint = "SetWindowText", CharSet = CharSet.Auto)]
+    [DllImport("user32.dll", EntryPoint = "SetWindowText", CharSet = CharSet.Unicode)]
     private static extern bool SetWindowTextApi(IntPtr hWnd, string strNewWindowName);
 
-    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, [Out] StringBuilder lParam);
 
     public static IntPtr FindActiveWindow()
@@ -41,10 +41,12 @@ internal static class WindowHelper
 
     public static void SetWindowText(IntPtr handle, string text)
     {
-        if (handle != IntPtr.Zero && text != null)
+        if (handle == IntPtr.Zero)
         {
-            SetWindowTextApi(handle, text);
+            return;
         }
+
+        SetWindowTextApi(handle, text);
     }
 
     public static void AppendWindowText(IntPtr handle, string uniqueSplitter, string text)
