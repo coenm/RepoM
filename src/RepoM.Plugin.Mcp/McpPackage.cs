@@ -1,5 +1,6 @@
 namespace RepoM.Plugin.Mcp;
 
+using System;
 using System.Threading.Tasks;
 using JetBrains.Annotations;
 using RepoM.Core.Plugin;
@@ -46,17 +47,16 @@ public class McpPackage : IPackage
             port = 17823;
         }
 
-        var apiKey = config.ApiKey;
-        if (string.IsNullOrWhiteSpace(apiKey))
+        if (config.ApiKey is not null && string.IsNullOrWhiteSpace(config.ApiKey))
         {
-            apiKey = McpConfigV1.GenerateApiKey();
+            throw new InvalidOperationException("The MCP API key cannot be empty or whitespace. Omit it or set it to null to disable authentication.");
         }
 
         container.RegisterInstance<IMcpConfiguration>(
             new McpConfiguration
             {
                 Port = port,
-                ApiKey = apiKey,
+                ApiKey = config.ApiKey,
             });
     }
 

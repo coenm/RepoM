@@ -1,6 +1,5 @@
 namespace RepoM.Plugin.Mcp.PersistentConfiguration;
 
-using System;
 using RepoM.Core.Plugin;
 
 /// <remarks>DO NOT CHANGE PROPERTYNAMES, TYPES, or VISIBILITIES</remarks>
@@ -17,7 +16,7 @@ public class McpConfigV1
 
     /// <summary>
     /// Optional API key for authenticating MCP clients. When set, clients must include this key in the `X-Api-Key` request header.
-    /// A random key is generated on first startup when left empty.
+    /// Omit this property or set it to null to allow access without authentication. Empty or whitespace-only keys are invalid.
     /// </summary>
     public string? ApiKey { get; init; }
 
@@ -27,14 +26,7 @@ public class McpConfigV1
         return new McpConfigV1
         {
             Port = 17823,
-            ApiKey = GenerateApiKey(),
+            ApiKey = null,
         };
-    }
-
-    internal static string GenerateApiKey()
-    {
-        Span<byte> bytes = stackalloc byte[32];
-        System.Security.Cryptography.RandomNumberGenerator.Fill(bytes);
-        return Convert.ToBase64String(bytes);
     }
 }

@@ -1,11 +1,13 @@
 namespace RepoM.Plugin.Mcp.Tests;
 
 using System;
+using System.Threading.Tasks;
 using AwesomeAssertions;
 using FakeItEasy;
 using Microsoft.Extensions.Logging;
 using RepoM.Core.Plugin;
 using RepoM.Core.Repositories.Store;
+using RepoM.Plugin.Mcp.PersistentConfiguration;
 using SimpleInjector;
 using Xunit;
 
@@ -50,6 +52,52 @@ public class McpPackageTests
         // assert
         Action verify = () => container.Verify(VerificationOption.VerifyAndDiagnose);
         verify.Should().Throw<InvalidOperationException>();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("test-api-key")]
+    public async Task RegisterServices_ShouldPreserveOptionalApiKey(string? apiKey)
+    {
+        var container = new Container();
+        RegisterExternals(container);
+        var packageConfiguration = A.Fake<IPackageConfiguration>();
+        A.CallTo(() => packageConfiguration.GetConfigurationVersionAsync()).Returns(1);
+        A.CallTo(() => packageConfiguration.LoadConfigurationAsync<McpConfigV1>())
+            .Returns(new McpConfigV1 { Port = 17823, ApiKey = apiKey });
+
+        await new McpPackage().RegisterServicesAsync(container, packageConfiguration);
+
+        container.GetInstance<IMcpConfiguration>().ApiKey.Should().Be(apiKey);
+    }
+
+    [Fact]
+    public async Task RegisterServices_ShouldDefaultToNoApiKey()
+    {
+        var container = new Container();
+        RegisterExternals(container);
+        var packageConfiguration = A.Fake<IPackageConfiguration>();
+
+        await new McpPackage().RegisterServicesAsync(container, packageConfiguration);
+
+        container.GetInstance<IMcpConfiguration>().ApiKey.Should().BeNull();
+        A.CallTo(() => packageConfiguration.PersistConfigurationAsync(
+            A<McpConfigV1>.That.Matches(config => config.ApiKey == null), 1)).MustHaveHappenedOnceExactly();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task RegisterServices_ShouldRejectBlankApiKey(string apiKey)
+    {
+        var container = new Container();
+        var packageConfiguration = A.Fake<IPackageConfiguration>();
+        A.CallTo(() => packageConfiguration.GetConfigurationVersionAsync()).Returns(1);
+        A.CallTo(() => packageConfiguration.LoadConfigurationAsync<McpConfigV1>())
+            .Returns(new McpConfigV1 { ApiKey = apiKey });
+        Func<Task> register = () => new McpPackage().RegisterServicesAsync(container, packageConfiguration);
+
+        await register.Should().ThrowAsync<InvalidOperationException>().WithMessage("*API key cannot be empty*");
     }
 
     private static void RegisterExternals(Container container)

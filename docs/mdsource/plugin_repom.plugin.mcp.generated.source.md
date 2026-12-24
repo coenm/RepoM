@@ -6,7 +6,7 @@ To use this module, make sure it is enabled in RepoM by opening the menu and nav
 
 ## Configuration
 
-This plugin has specific configuration stored in the following directory `%APPDATA%/RepoM/Module/`. This configuration file should be edit manually. The safest way to do this is, is when RepoM is not running.
+The configuration is stored in `%APPDATA%\RepoM\Module\McpPackage.json`. Edit it while RepoM is not running.
 
 The following default configuration is used:
 
@@ -14,7 +14,8 @@ The following default configuration is used:
 {
   "Version": 1,
   "Settings": {
-    "Port": 17823
+    "Port": 17823,
+    "ApiKey": null
   }
 }
 ```
@@ -22,6 +23,11 @@ The following default configuration is used:
 ### Properties
 
 - `Port`: The port number on which the MCP server listens for HTTP connections. Defaults to 17823.
+- `ApiKey`: An optional string required in the `X-Api-Key` HTTP header. If omitted or `null`, authentication is disabled and any local client can connect. Empty or whitespace-only keys are invalid.
+
+Choose a strong, unique key. It is stored as plain text in the local configuration file, so do not commit it or share the file.
+
+Previous versions could automatically generate an API key even though authentication was disabled. Existing configured keys are now enforced; add the key to your client or set `ApiKey` to `null` to disable authentication.
 
 ## Connecting to the MCP server
 
@@ -29,18 +35,31 @@ Once the plugin is enabled and RepoM is running, an MCP server will be available
 
 ### VS Code (GitHub Copilot)
 
-Add the following to your `.vscode/mcp.json` or user settings:
+With an API key configured, add the following to `.vscode/mcp.json`. Enter the same key when prompted:
 
 ```json
 {
+  "inputs": [
+    {
+      "type": "promptString",
+      "id": "repom-api-key",
+      "description": "RepoM MCP API key",
+      "password": true
+    }
+  ],
   "servers": {
     "repom": {
       "type": "http",
-      "url": "http://localhost:17823/mcp"
+      "url": "http://localhost:17823/mcp",
+      "headers": {
+        "X-Api-Key": "${input:repom-api-key}"
+      }
     }
   }
 }
 ```
+
+If `ApiKey` is omitted or `null`, omit both `inputs` and `headers`.
 
 ## Available MCP tools
 

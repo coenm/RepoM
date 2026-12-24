@@ -31,7 +31,7 @@ internal class McpModule : IModule
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
-    public async Task StartAsync()
+    public Task StartAsync()
     {
         try
         {
@@ -42,37 +42,7 @@ internal class McpModule : IModule
                 options.ListenLocalhost(_configuration.Port);
             });
 
-            builder.Logging.ClearProviders();
-
-            // Restrict accepted Host header values to loopback names only (DNS rebinding protection).
-            builder.Services.Configure<HostFilteringOptions>(options =>
-            {
-                options.AllowedHosts = ["localhost", "127.0.0.1", "[::1]",];
-            });
-
-            builder.Services.AddSingleton(_repositoryStore);
-            builder.Services
-                .AddMcpServer(options =>
-                {
-                    options.ServerInfo = new()
-                    {
-                        Name = "RepoM",
-                        Version = typeof(McpModule).Assembly.GetName().Version?.ToString() ?? "0.0.0",
-                    };
-                })
-                .WithHttpTransport()
-                .WithToolsFromAssembly(typeof(McpModule).Assembly);
-
-            _app = builder.Build();
-
-            _app.UseHostFiltering();
-
-            // if (!string.IsNullOrWhiteSpace(_configuration.ApiKey))
-            // {
-            //     _app.UseMiddleware<ApiKeyMiddleware>(_configuration.ApiKey);
-            // }
-
-            _app.MapMcp("/mcp");
+            _app = BuildApplication(builder, _repositoryStore, _configuration);
 
             _ = Task.Run(async () =>
             {
@@ -96,6 +66,46 @@ internal class McpModule : IModule
         {
             _logger.LogError(ex, "Failed to start MCP server. {Message}", ex.Message);
         }
+
+        return Task.CompletedTask;
+    }
+
+    internal static WebApplication BuildApplication(
+        WebApplicationBuilder builder,
+        IRepositoryStore repositoryStore,
+        IMcpConfiguration configuration)
+    {
+        builder.Logging.ClearProviders();
+
+        // Restrict accepted Host header values to loopback names only (DNS rebinding protection).
+        builder.Services.Configure<HostFilteringOptions>(options =>
+        {
+            options.AllowedHosts = ["localhost", "127.0.0.1", "[::1]",];
+        });
+
+        builder.Services.AddSingleton(repositoryStore);
+        builder.Services
+            .AddMcpServer(options =>
+            {
+                options.ServerInfo = new()
+                {
+                    Name = "RepoM",
+                    Version = typeof(McpModule).Assembly.GetName().Version?.ToString() ?? "0.0.0",
+                };
+            })
+            .WithHttpTransport()
+            .WithToolsFromAssembly(typeof(McpModule).Assembly);
+
+        var app = builder.Build();
+        app.UseHostFiltering();
+
+        if (configuration.ApiKey is { } apiKey)
+        {
+            app.UseMiddleware<ApiKeyMiddleware>(apiKey);
+        }
+
+        app.MapMcp("/mcp");
+        return app;
     }
 
     public async Task StopAsync()
