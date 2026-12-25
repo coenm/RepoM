@@ -1,6 +1,7 @@
 namespace RepoM.Plugin.Mcp;
 
 using System.Threading.Tasks;
+using JetBrains.Annotations;
 using Microsoft.AspNetCore.Http;
 
 internal sealed class ApiKeyMiddleware
@@ -15,6 +16,7 @@ internal sealed class ApiKeyMiddleware
         _apiKey = apiKey;
     }
 
+    [UsedImplicitly]
     public async Task InvokeAsync(HttpContext context)
     {
         if (!context.Request.Headers.TryGetValue(API_KEY_HEADER, out Microsoft.Extensions.Primitives.StringValues extractedApiKey) ||
@@ -22,7 +24,7 @@ internal sealed class ApiKeyMiddleware
             !string.Equals(extractedApiKey[0], _apiKey, System.StringComparison.Ordinal))
         {
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            await context.Response.WriteAsync("Invalid or missing API key.").ConfigureAwait(false);
+            await context.Response.WriteAsync("Invalid or missing API key.", context.RequestAborted).ConfigureAwait(false);
             return;
         }
 
