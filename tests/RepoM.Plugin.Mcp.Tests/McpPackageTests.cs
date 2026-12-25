@@ -85,6 +85,43 @@ public class McpPackageTests
             A<McpConfigV1>.That.Matches(config => config.ApiKey == null), 1)).MustHaveHappenedOnceExactly();
     }
 
+    [Fact]
+    public async Task RegisterServices_ShouldPersistDefaults_WhenCurrentConfigurationIsMissing()
+    {
+        var container = new Container();
+        RegisterExternals(container);
+        var packageConfiguration = A.Fake<IPackageConfiguration>();
+        A.CallTo(() => packageConfiguration.GetConfigurationVersionAsync()).Returns(1);
+        A.CallTo(() => packageConfiguration.LoadConfigurationAsync<McpConfigV1>()).Returns((McpConfigV1?)null);
+
+        await new McpPackage().RegisterServicesAsync(container, packageConfiguration);
+
+        container.GetInstance<IMcpConfiguration>().Port.Should().Be(17823);
+        A.CallTo(() => packageConfiguration.PersistConfigurationAsync(
+            A<McpConfigV1>.That.Matches(config => config.Port == 17823 && config.ApiKey == null), 1))
+            .MustHaveHappenedOnceExactly();
+    }
+
+    [Theory]
+    [InlineData(null, 17823)]
+    [InlineData(0, 17823)]
+    [InlineData(65536, 17823)]
+    [InlineData(1, 1)]
+    [InlineData(65535, 65535)]
+    public async Task RegisterServices_ShouldUseDefaultForMissingOrInvalidPort(int? port, int expectedPort)
+    {
+        var container = new Container();
+        RegisterExternals(container);
+        var packageConfiguration = A.Fake<IPackageConfiguration>();
+        A.CallTo(() => packageConfiguration.GetConfigurationVersionAsync()).Returns(1);
+        A.CallTo(() => packageConfiguration.LoadConfigurationAsync<McpConfigV1>())
+            .Returns(new McpConfigV1 { Port = port });
+
+        await new McpPackage().RegisterServicesAsync(container, packageConfiguration);
+
+        container.GetInstance<IMcpConfiguration>().Port.Should().Be(expectedPort);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]

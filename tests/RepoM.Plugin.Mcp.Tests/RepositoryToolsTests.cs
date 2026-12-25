@@ -85,6 +85,45 @@ public class RepositoryToolsTests
     }
 
     [Fact]
+    public void FindRepositories_ShouldCombineStatusAndRemoteFilters()
+    {
+        var repositories = CreateSampleRepositories().ToList();
+        repositories[1].BehindBy = 2;
+        A.CallTo(() => _repositoryStore.Items).Returns(repositories);
+
+        var matches = RepositoryTools.FindRepositories(_repositoryStore,
+            isBehind: true, hasUnpushedChanges: true, remoteUrl: "USER/repob");
+        var clean = RepositoryTools.FindRepositories(_repositoryStore,
+            isBehind: false, hasUnpushedChanges: false, remoteUrl: "RepoA");
+        var missing = RepositoryTools.FindRepositories(_repositoryStore, remoteUrl: "nonexistent");
+
+        matches.Should().ContainSingle().Which.Name.Should().Be("RepoB");
+        clean.Should().ContainSingle().Which.Name.Should().Be("RepoA");
+        missing.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void GetRepository_ShouldUseNormalizedPathAndReturnRepositoryDetails()
+    {
+        var repository = CreateSampleRepositories().First();
+        repository.Branches = ["main", "feature"];
+        repository.Tags = ["v1"];
+        repository.AheadBy = 2;
+        A.CallTo(() => _repositoryStore.Lookup("c:/repos/repoa"))
+            .Returns(DynamicData.Kernel.Optional.Some(repository));
+
+        var result = RepositoryTools.GetRepository(_repositoryStore, @"C:\repos\RepoA\");
+
+        result.Should().NotBeNull();
+        result.Name.Should().Be("RepoA");
+        result.Branches.Should().Equal("main", "feature");
+        result.Tags.Should().Equal("v1");
+        result.AheadBy.Should().Be(2);
+        result.HasUnpushedChanges.Should().BeTrue();
+        result.Remotes.Should().ContainSingle().Which.Url.Should().Be("https://github.com/user/RepoA.git");
+    }
+
+    [Fact]
     public void GetRepository_ShouldReturnNull_WhenRepositoryNotFound()
     {
         // arrange
