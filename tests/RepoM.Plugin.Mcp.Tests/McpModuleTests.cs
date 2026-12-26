@@ -1,6 +1,7 @@
 namespace RepoM.Plugin.Mcp.Tests;
 
 using System;
+using System.Net.Http;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
@@ -38,6 +39,8 @@ public class McpModuleTests
         var configuration = A.Fake<IMcpConfiguration>();
         var logger = A.Fake<ILogger>();
         var failure = new InvalidOperationException("Configuration unavailable");
+        A.CallTo(() => configuration.EnableMcp).Returns(false);
+        A.CallTo(() => configuration.EnableHttpApi).Returns(true);
         A.CallTo(() => configuration.Port).Throws(failure);
         var module = new McpModule(A.Fake<IRepositoryStore>(), configuration, logger);
 
@@ -47,6 +50,22 @@ public class McpModuleTests
             call.Method.Name == nameof(ILogger.Log) &&
             Equals(call.Arguments[0], LogLevel.Error) &&
             ReferenceEquals(call.Arguments[3], failure));
+    }
+
+    [Fact]
+    public async Task StartAsync_ShouldNotStartServer_WhenAllEndpointsAreDisabled()
+    {
+        var logger = A.Fake<ILogger>();
+        var configuration = new McpConfiguration { EnableMcp = false, EnableHttpApi = false };
+        var module = new McpModule(A.Fake<IRepositoryStore>(), configuration, logger);
+
+        await module.StartAsync();
+        await module.StopAsync();
+
+        Fake.GetCalls(logger).Should().Contain(call =>
+            call.Method.Name == nameof(ILogger.Log) &&
+            Equals(call.Arguments[0], LogLevel.Information) &&
+            call.Arguments[2]!.ToString()!.Contains("disabled", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -74,6 +93,73 @@ public class McpModuleTests
             Equals(call.Arguments[0], LogLevel.Error) &&
             call.Arguments[3] != null &&
             call.Arguments[3]!.ToString()!.Contains("Shutdown failed", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task BuildApplication_ShouldExposeOnlyEnabledEndpoints()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseTestServer();
+        await using var app = McpModule.BuildApplication(
+            builder,
+            A.Fake<IRepositoryStore>(),
+            new McpConfiguration { EnableMcp = false });
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        using var client = app.GetTestClient();
+
+        using var httpApiResponse = await client.GetAsync(
+            "/api/repositories",
+            TestContext.Current.CancellationToken);
+        using var disabledMcpResponse = await client.PostAsync(
+            "/mcp",
+            new StringContent("{}"),
+            TestContext.Current.CancellationToken);
+
+        httpApiResponse.StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
+        disabledMcpResponse.StatusCode.Should().Be(System.Net.HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task BuildApplication_ShouldReturnNotFoundForDisabledHttpApi()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseTestServer();
+        await using var app = McpModule.BuildApplication(
+            builder,
+            A.Fake<IRepositoryStore>(),
+            new McpConfiguration { EnableHttpApi = false });
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        using var client = app.GetTestClient();
+
+        using var response = await client.GetAsync(
+            "/api/repositories",
+            TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(System.Net.HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task BuildApplication_ShouldExposeNoEndpoints_WhenAllEndpointsAreDisabled()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseTestServer();
+        await using var app = McpModule.BuildApplication(
+            builder,
+            A.Fake<IRepositoryStore>(),
+            new McpConfiguration { EnableMcp = false, EnableHttpApi = false });
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        using var client = app.GetTestClient();
+
+        using var apiResponse = await client.GetAsync(
+            "/api/repositories",
+            TestContext.Current.CancellationToken);
+        using var mcpResponse = await client.PostAsync(
+            "/mcp",
+            new StringContent("{}"),
+            TestContext.Current.CancellationToken);
+
+        apiResponse.StatusCode.Should().Be(System.Net.HttpStatusCode.NotFound);
+        mcpResponse.StatusCode.Should().Be(System.Net.HttpStatusCode.NotFound);
     }
 
     private sealed class FailingShutdownService(Exception failure) : IHostedService

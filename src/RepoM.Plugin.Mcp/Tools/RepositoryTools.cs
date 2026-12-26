@@ -1,5 +1,6 @@
 namespace RepoM.Plugin.Mcp.Tools;
 
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
@@ -25,9 +26,9 @@ internal static class RepositoryTools
         }
 
         return repositories
-            .OrderBy(r => r.Name)
+            .OrderBy(r => r.Name, StringComparer.Ordinal)
             .Select(RepositoryDto.FromRepositoryInfo)
-            .ToList();
+            .ToArray();
     }
 
     [McpServerTool(Name = "get_repository"), Description("Gets detailed information about a specific repository by its path.")]
@@ -56,6 +57,8 @@ internal static class RepositoryTools
     [McpServerTool(Name = "find_repositories"), Description("Searches for repositories matching specific criteria such as branch, status, or remote URL.")]
     public static IReadOnlyList<RepositoryDto> FindRepositories(
         IRepositoryStore repositoryStore,
+        [Description("Filter by repository name (case-insensitive, partial match).")]
+        string? nameFilter = null,
         [Description("Filter by current branch name (case-insensitive, partial match).")]
         string? branch = null,
         [Description("When true, only return repositories with local uncommitted changes.")]
@@ -68,6 +71,11 @@ internal static class RepositoryTools
         string? remoteUrl = null)
     {
         IEnumerable<RepositoryInfo> repositories = repositoryStore.Items;
+
+        if (!string.IsNullOrWhiteSpace(nameFilter))
+        {
+            repositories = repositories.Where(r => r.Name.Contains(nameFilter, System.StringComparison.OrdinalIgnoreCase));
+        }
 
         if (!string.IsNullOrWhiteSpace(branch))
         {
@@ -95,9 +103,9 @@ internal static class RepositoryTools
         }
 
         return repositories
-            .OrderBy(r => r.Name)
+            .OrderBy(r => r.Name, StringComparer.Ordinal)
             .Select(RepositoryDto.FromRepositoryInfo)
-            .ToList();
+            .ToArray();
     }
 }
 

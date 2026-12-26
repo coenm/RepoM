@@ -15,6 +15,16 @@ public class McpConfigV1
     public int? Port { get; init; }
 
     /// <summary>
+    /// Whether to expose the MCP endpoint. Defaults to true.
+    /// </summary>
+    public bool? EnableMcp { get; init; }
+
+    /// <summary>
+    /// Whether to expose the HTTP repository API. Defaults to true.
+    /// </summary>
+    public bool? EnableHttpApi { get; init; }
+
+    /// <summary>
     /// Optional API key for authenticating MCP clients. When set, clients must include this key in the `X-Api-Key` request header.
     /// Omit this property or set it to null to allow access without authentication. Empty or whitespace-only keys are invalid.
     /// </summary>
@@ -26,6 +36,8 @@ public class McpConfigV1
         return new McpConfigV1
         {
             Port = 17823,
+            EnableMcp = true,
+            EnableHttpApi = true,
             ApiKey = null,
         };
     }

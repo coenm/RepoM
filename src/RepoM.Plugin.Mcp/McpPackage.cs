@@ -56,6 +56,8 @@ public class McpPackage : IPackage
             new McpConfiguration
             {
                 Port = port,
+                EnableMcp = config.EnableMcp ?? true,
+                EnableHttpApi = config.EnableHttpApi ?? true,
                 ApiKey = config.ApiKey,
             });
     }

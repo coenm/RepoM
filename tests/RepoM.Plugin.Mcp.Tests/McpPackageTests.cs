@@ -71,6 +71,30 @@ public class McpPackageTests
         container.GetInstance<IMcpConfiguration>().ApiKey.Should().Be(apiKey);
     }
 
+    [Theory]
+    [InlineData(null, null, true, true)]
+    [InlineData(false, true, false, true)]
+    [InlineData(true, false, true, false)]
+    public async Task RegisterServices_ShouldApplyEndpointConfiguration(
+        bool? enableMcp,
+        bool? enableHttpApi,
+        bool expectedMcp,
+        bool expectedHttpApi)
+    {
+        var container = new Container();
+        RegisterExternals(container);
+        var packageConfiguration = A.Fake<IPackageConfiguration>();
+        A.CallTo(() => packageConfiguration.GetConfigurationVersionAsync()).Returns(1);
+        A.CallTo(() => packageConfiguration.LoadConfigurationAsync<McpConfigV1>())
+            .Returns(new McpConfigV1 { EnableMcp = enableMcp, EnableHttpApi = enableHttpApi });
+
+        await new McpPackage().RegisterServicesAsync(container, packageConfiguration);
+
+        var configuration = container.GetInstance<IMcpConfiguration>();
+        configuration.EnableMcp.Should().Be(expectedMcp);
+        configuration.EnableHttpApi.Should().Be(expectedHttpApi);
+    }
+
     [Fact]
     public async Task RegisterServices_ShouldDefaultToNoApiKey()
     {

@@ -9,7 +9,6 @@ using Microsoft.AspNetCore.HostFiltering;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using ModelContextProtocol.Server;
 using RepoM.Core.Plugin;
 using RepoM.Core.Repositories.Store;
 
@@ -33,6 +32,12 @@ internal class McpModule : IModule
 
     public Task StartAsync()
     {
+        if (_configuration is { EnableMcp: false, EnableHttpApi: false, })
+        {
+            _logger.LogInformation("MCP server and HTTP API are disabled.");
+            return Task.CompletedTask;
+        }
+
         try
         {
             var builder = WebApplication.CreateSlimBuilder();
@@ -60,7 +65,11 @@ internal class McpModule : IModule
                 }
             });
 
-            _logger.LogInformation("MCP server started on port {Port}.", _configuration.Port);
+            _logger.LogInformation(
+                "RepoM endpoints started on port {Port}. MCP: {McpEnabled}; HTTP API: {HttpApiEnabled}.",
+                _configuration.Port,
+                _configuration.EnableMcp,
+                _configuration.EnableHttpApi);
         }
         catch (Exception ex)
         {
@@ -83,18 +92,25 @@ internal class McpModule : IModule
             options.AllowedHosts = ["localhost", "127.0.0.1", "[::1]",];
         });
 
-        builder.Services.AddSingleton(repositoryStore);
-        builder.Services
-            .AddMcpServer(options =>
-            {
-                options.ServerInfo = new()
+        if (configuration.EnableMcp || configuration.EnableHttpApi)
+        {
+            builder.Services.AddSingleton(repositoryStore);
+        }
+
+        if (configuration.EnableMcp)
+        {
+            builder.Services
+                .AddMcpServer(options =>
                 {
-                    Name = "RepoM",
-                    Version = typeof(McpModule).Assembly.GetName().Version?.ToString() ?? "0.0.0",
-                };
-            })
-            .WithHttpTransport()
-            .WithToolsFromAssembly(typeof(McpModule).Assembly);
+                    options.ServerInfo = new()
+                    {
+                        Name = "RepoM",
+                        Version = typeof(McpModule).Assembly.GetName().Version?.ToString() ?? "0.0.0",
+                    };
+                })
+                .WithHttpTransport()
+                .WithToolsFromAssembly(typeof(McpModule).Assembly);
+        }
 
         var app = builder.Build();
         app.UseHostFiltering();
@@ -104,7 +120,16 @@ internal class McpModule : IModule
             app.UseMiddleware<ApiKeyMiddleware>(apiKey);
         }
 
-        app.MapMcp("/mcp");
+        if (configuration.EnableMcp)
+        {
+            app.MapMcp("/mcp");
+        }
+
+        if (configuration.EnableHttpApi)
+        {
+            RepositoryApi.MapEndpoints(app);
+        }
+
         return app;
     }
 

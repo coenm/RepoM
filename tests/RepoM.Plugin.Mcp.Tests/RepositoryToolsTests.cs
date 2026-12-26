@@ -72,6 +72,16 @@ public class RepositoryToolsTests
     }
 
     [Fact]
+    public void FindRepositories_ShouldFilterByName()
+    {
+        A.CallTo(() => _repositoryStore.Items).Returns(CreateSampleRepositories());
+
+        var result = RepositoryTools.FindRepositories(_repositoryStore, nameFilter: "repoa");
+
+        result.Should().ContainSingle().Which.Name.Should().Be("RepoA");
+    }
+
+    [Fact]
     public void FindRepositories_ShouldFilterByHasLocalChanges()
     {
         // arrange
