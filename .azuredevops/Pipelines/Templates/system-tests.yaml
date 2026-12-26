@@ -1,15 +1,17 @@
 steps:
 
 - pwsh: |
+    Write-Host "##vso[task.setvariable variable=Started;isOutput=true]true"
     dotnet run --project tests\SystemTests\SystemTests.csproj --configuration $(BuildConfiguration) --no-build -- --report-trx --results-directory "$(Agent.TempDirectory)\SystemTests"
     if ($LASTEXITCODE -ne 0) {
       exit $LASTEXITCODE
     }
   displayName: Run SystemTests
+  name: RunSystemTests
 
 - task: PublishTestResults@2
   displayName: Publish SystemTests results
-  condition: succeededOrFailed()
+  condition: and(succeededOrFailed(), eq(variables['RunSystemTests.Started'], 'true'))
   inputs:
     testResultsFormat: VSTest
     searchFolder: '$(Agent.TempDirectory)\SystemTests'

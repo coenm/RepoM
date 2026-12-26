@@ -21,6 +21,7 @@
     <Project Path="src/RepoM.Plugin.Clipboard/RepoM.Plugin.Clipboard.csproj" />
     <Project Path="src/RepoM.Plugin.Heidi/RepoM.Plugin.Heidi.csproj" />
     <Project Path="src/RepoM.Plugin.LuceneQueryParser/RepoM.Plugin.LuceneQueryParser.csproj" />
+    <Project Path="src/RepoM.Plugin.Mcp/RepoM.Plugin.Mcp.csproj" />
     <Project Path="src/RepoM.Plugin.SonarCloud/RepoM.Plugin.SonarCloud.csproj" />
     <Project Path="src/RepoM.Plugin.Statistics/RepoM.Plugin.Statistics.csproj" />
     <Project Path="src/RepoM.Plugin.WebBrowser/RepoM.Plugin.WebBrowser.csproj" />
@@ -29,6 +30,7 @@
     <Project Path="tests/RepoM.Plugin.Clipboard.Tests/RepoM.Plugin.Clipboard.Tests.csproj" />
     <Project Path="tests/RepoM.Plugin.Heidi.Tests/RepoM.Plugin.Heidi.Tests.csproj" />
     <Project Path="tests/RepoM.Plugin.LuceneQueryParser.Tests/RepoM.Plugin.LuceneQueryParser.Tests.csproj" />
+    <Project Path="tests/RepoM.Plugin.Mcp.Tests/RepoM.Plugin.Mcp.Tests.csproj" />
     <Project Path="tests/RepoM.Plugin.Misc.Tests/RepoM.Plugin.Misc.Tests.csproj" />
     <Project Path="tests/RepoM.Plugin.SonarCloud.Tests/RepoM.Plugin.SonarCloud.Tests.csproj" />
     <Project Path="tests/RepoM.Plugin.Statistics.Tests/RepoM.Plugin.Statistics.Tests.csproj" />

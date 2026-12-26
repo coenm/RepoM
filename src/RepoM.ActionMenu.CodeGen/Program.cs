@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using RepoM.ActionMenu.CodeGen.Misc;
@@ -207,13 +208,45 @@ public static class Program
     {
         List<ProjectDescriptor> processedProjects = new(Constants.Projects.Count);
         var compile = new CompileRepoM();
-       
+
+        string[] projectFiles = Constants.Projects
+            .Select(project => Path.Combine(RepoMFolders.Source, project, $"{project}.csproj"))
+            .ToArray();
+        foreach (string projectFile in projectFiles)
+        {
+            FileSystemHelper.CheckFileExists(projectFile);
+        }
+
+        DirectoryInfo filterDirectory = Directory.CreateTempSubdirectory("RepoM-CodeGenProjects-");
+        try
+        {
+            string filterPath = Path.Combine(filterDirectory.FullName, "projects.slnf");
+            string filter = JsonSerializer.Serialize(new
+            {
+                solution = new
+                {
+                    path = Path.Combine(RepoMFolders.Root, "RepoM.slnx"),
+                    projects = projectFiles.Select(project => Path.GetRelativePath(RepoMFolders.Root, project)).ToArray(),
+                },
+            });
+            await File.WriteAllTextAsync(filterPath, filter).ConfigureAwait(false);
+            await compile.CompileAsync(filterPath, Constants.Projects[0]).ConfigureAwait(false);
+        }
+        finally
+        {
+            filterDirectory.Delete(recursive: true);
+        }
+
+        Dictionary<string, Tuple<Project, Compilation>> capturedProjects = compile.Store;
         foreach (var project in Constants.Projects)
         {
             var fullCsProjectFilename = Path.Combine(RepoMFolders.Source, project, $"{project}.csproj");
             Console.WriteLine($" - {fullCsProjectFilename} .. ");
 
-            FileSystemHelper.CheckFileExists(fullCsProjectFilename);
+            if (!capturedProjects.ContainsKey(project))
+            {
+                throw new InvalidOperationException($"Project was not captured: {project}.");
+            }
 
             ProjectDescriptor projectDescriptor = await CompileAndExtractProjectDescriptionAsync(compile, fullCsProjectFilename, project, files);
             processedProjects.Add(projectDescriptor);
