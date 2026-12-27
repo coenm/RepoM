@@ -30,8 +30,8 @@ public class McpAuthenticationTests
         using HttpResponseMessage wrong = await SendInitializeAsync(client, ["wrong-key"], cancellationToken);
         using HttpResponseMessage multiple = await SendInitializeAsync(client, ["test-api-key", "wrong-key"], cancellationToken);
         using HttpResponseMessage correct = await SendInitializeAsync(client, ["test-api-key"], cancellationToken);
-        using HttpResponseMessage apiMissing = await client.GetAsync("/api/repositories", cancellationToken);
-        using var apiRequest = new HttpRequestMessage(HttpMethod.Get, "/api/repositories");
+        using HttpResponseMessage apiMissing = await client.GetAsync("/api/v1/repositories/", cancellationToken);
+        using var apiRequest = new HttpRequestMessage(HttpMethod.Get, "/api/v1/repositories/");
         apiRequest.Headers.TryAddWithoutValidation("X-Api-Key", "test-api-key");
         using HttpResponseMessage apiCorrect = await client.SendAsync(apiRequest, cancellationToken);
 

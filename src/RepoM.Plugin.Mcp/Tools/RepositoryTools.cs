@@ -47,9 +47,9 @@ internal static class RepositoryTools
 
         // Try matching by path as-is or by name
         var match = repositoryStore.Items.FirstOrDefault(
-            r => r.Path.Equals(path, System.StringComparison.OrdinalIgnoreCase) ||
-                 r.SafePath.Equals(path, System.StringComparison.OrdinalIgnoreCase) ||
-                 r.SafePath.Equals(safePath, System.StringComparison.OrdinalIgnoreCase));
+            r => r.Path.Equals(path, StringComparison.OrdinalIgnoreCase) ||
+                 r.SafePath.Equals(path, StringComparison.OrdinalIgnoreCase) ||
+                 r.SafePath.Equals(safePath, StringComparison.OrdinalIgnoreCase));
 
         return match != null ? RepositoryDetailDto.FromRepositoryInfo(match) : null;
     }
@@ -70,8 +70,21 @@ internal static class RepositoryTools
         [Description("Filter by remote URL (case-insensitive, partial match).")]
         string? remoteUrl = null)
     {
-        IEnumerable<RepositoryInfo> repositories = repositoryStore.Items;
+        return FilterRepositories(repositoryStore.Items, nameFilter, branch, hasLocalChanges, isBehind, hasUnpushedChanges, remoteUrl)
+            .OrderBy(r => r.Name, StringComparer.Ordinal)
+            .Select(RepositoryDto.FromRepositoryInfo)
+            .ToArray();
+    }
 
+    internal static IEnumerable<RepositoryInfo> FilterRepositories(
+        IEnumerable<RepositoryInfo> repositories,
+        string? nameFilter,
+        string? branch,
+        bool? hasLocalChanges,
+        bool? isBehind,
+        bool? hasUnpushedChanges,
+        string? remoteUrl)
+    {
         if (!string.IsNullOrWhiteSpace(nameFilter))
         {
             repositories = repositories.Where(r => r.Name.Contains(nameFilter, System.StringComparison.OrdinalIgnoreCase));
@@ -102,10 +115,7 @@ internal static class RepositoryTools
             repositories = repositories.Where(r => r.Remotes.Any(remote => remote.Url.Contains(remoteUrl, System.StringComparison.OrdinalIgnoreCase)));
         }
 
-        return repositories
-            .OrderBy(r => r.Name, StringComparer.Ordinal)
-            .Select(RepositoryDto.FromRepositoryInfo)
-            .ToArray();
+        return repositories;
     }
 }
 

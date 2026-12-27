@@ -108,7 +108,7 @@ public class McpModuleTests
         using var client = app.GetTestClient();
 
         using var httpApiResponse = await client.GetAsync(
-            "/api/repositories",
+            "/api/v1/repositories/",
             TestContext.Current.CancellationToken);
         using var disabledMcpResponse = await client.PostAsync(
             "/mcp",
@@ -132,7 +132,7 @@ public class McpModuleTests
         using var client = app.GetTestClient();
 
         using var response = await client.GetAsync(
-            "/api/repositories",
+            "/api/v1/repositories/",
             TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(System.Net.HttpStatusCode.NotFound);
@@ -151,7 +151,7 @@ public class McpModuleTests
         using var client = app.GetTestClient();
 
         using var apiResponse = await client.GetAsync(
-            "/api/repositories",
+            "/api/v1/repositories/",
             TestContext.Current.CancellationToken);
         using var mcpResponse = await client.PostAsync(
             "/mcp",

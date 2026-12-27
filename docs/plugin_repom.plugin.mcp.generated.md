@@ -26,7 +26,7 @@ The following default configuration is used:
 
 - `Port`: The port number on which the MCP server listens for HTTP connections. Defaults to 17823.
 - `EnableMcp`: Enables the MCP endpoint at `/mcp`. Defaults to `true`.
-- `EnableHttpApi`: Enables the HTTP repository API at `/api/repositories`. Defaults to `true`.
+- `EnableHttpApi`: Enables the HTTP repository API at `/api/v1/repositories/`. Defaults to `true`.
 - `ApiKey`: An optional string required in the `X-Api-Key` HTTP header. If omitted or `null`, authentication is disabled and any local client can connect. Empty or whitespace-only keys are invalid.
 
 Set either endpoint option to `false` to disable it independently. If both are `false`, the server does not start. If either option is omitted from an existing configuration, it defaults to `true`.
@@ -41,7 +41,7 @@ Once the plugin is enabled and RepoM is running, an MCP server will be available
 
 ### VS Code (GitHub Copilot)
 
-With an API key configured, add the following to `.vscode/mcp.json`. Enter the same key when prompted:
+This workspace includes `.vscode/mcp.json` configured for the default port without an API key. With an API key configured, replace its contents with the following and enter the same key when prompted:
 
 ```json
 {
@@ -71,18 +71,20 @@ If `ApiKey` is omitted or `null`, omit both `inputs` and `headers`.
 
 The HTTP API listens on the same local port as the MCP server. If `ApiKey` is configured, send it in the `X-Api-Key` header.
 
-### `GET /api/repositories`
+### `GET /api/v1/repositories/`
 
-Returns repositories as JSON. Optional query parameters can be combined:
+Returns repositories as JSON, with tracked linked worktrees in each repository's `worktrees` array. Each worktree has its own name, path, branch, and status fields. The array is empty when there are no matching worktrees. If a worktree's primary repository is not tracked, the worktree is returned as a top-level entry.
+
+Optional query parameters can be combined. All filters must match the same repository or worktree. A repository is returned if it or at least one of its worktrees matches; its `worktrees` array contains only matching worktrees:
 
 - `nameFilter`: Case-insensitive, partial match on repository name.
 - `branch`: Case-insensitive, partial match on current branch.
 - `hasLocalChanges`, `isBehind`, `hasUnpushedChanges`: Filter by the corresponding boolean status.
 - `remoteUrl`: Case-insensitive, partial match on remote URL.
 
-Example: `http://localhost:17823/api/repositories?branch=main&hasLocalChanges=false`
+Example: `http://localhost:17823/api/v1/repositories/?branch=main&hasLocalChanges=false`
 
-### `GET /api/repositories/by-path?path={path}`
+### `GET /api/v1/repositories/by-path?path={path}`
 
 Returns detailed JSON for the repository at the supplied file-system path, or `404 Not Found` if it is not tracked.
 

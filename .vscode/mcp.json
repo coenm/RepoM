@@ -1,0 +1,8 @@
+{
+  "servers": {
+    "repom": {
+      "type": "http",
+      "url": "http://localhost:17823/mcp"
+    }
+  }
+}
