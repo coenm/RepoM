@@ -4,10 +4,14 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 using Broslyn;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Text;
 
 public class CompileRepoM
 {
@@ -17,33 +21,62 @@ public class CompileRepoM
 
     public async Task<Compilation> CompileAsync(string pathToSolution, string projectName)
     {
-        CSharpCompilationCaptureResult compilationCaptureResult = CSharpCompilationCapture.Build(pathToSolution);
-        Solution solution = compilationCaptureResult.Workspace.CurrentSolution;
-
-        Project[] projects = solution.Projects.ToArray();
-
-        foreach (Project p in projects)
+        if (_compilations.TryGetValue(projectName, out Tuple<Project, Compilation>? cached))
         {
-            if (_compilations.ContainsKey(p.Name))
+            return cached.Item2;
+        }
+
+        DirectoryInfo generatedFilesDirectory = Directory.CreateTempSubdirectory("RepoM-CodeGen-");
+        try
+        {
+            CSharpCompilationCaptureResult compilationCaptureResult = CSharpCompilationCapture.Build(
+                pathToSolution,
+                properties: new Dictionary<string, string>
+                {
+                    ["RepoMCodeGenGeneratedFilesRoot"] = generatedFilesDirectory.FullName,
+                });
+            Solution solution = compilationCaptureResult.Workspace.CurrentSolution;
+
+            foreach (Project p in solution.Projects)
             {
-                continue;
+                if (_compilations.ContainsKey(p.Name))
+                {
+                    continue;
+                }
+
+                Project project = p.WithParseOptions(p.ParseOptions!.WithDocumentationMode(DocumentationMode.Parse));
+                if (!compilationCaptureResult.TryGetCommandLineArguments(p, out CSharpCommandLineArguments? arguments))
+                {
+                    throw new InvalidOperationException($"Could not retrieve compiler arguments for {p.Name}.");
+                }
+
+                string generatedFilesPath = arguments.GeneratedFilesOutputDirectory
+                    ?? throw new InvalidOperationException($"Compiler-generated files output is not configured for {p.Name}.");
+                if (Directory.Exists(generatedFilesPath))
+                {
+                    foreach (string file in Directory.EnumerateFiles(generatedFilesPath, "*.cs", SearchOption.AllDirectories))
+                    {
+                        project = project.AddDocument(Path.GetFileName(file), SourceText.From(File.ReadAllText(file), Encoding.UTF8), filePath: file).Project;
+                    }
+                }
+
+                Compilation compilation = await project.GetCompilationAsync() ?? throw new Exception("Compilation failed");
+                ValidateCompilation(compilation);
+
+                _compilations.AddOrUpdate(p.Name, _ => new Tuple<Project, Compilation>(project, compilation), (_, __) => new Tuple<Project, Compilation>(project, compilation));
             }
 
-            Project project = p.WithParseOptions(p.ParseOptions!.WithDocumentationMode(DocumentationMode.Parse));
+            if (_compilations.TryGetValue(projectName, out Tuple<Project, Compilation>? tuple))
+            {
+                return tuple.Item2;
+            }
 
-            // Compile the project
-            Compilation compilation = await project.GetCompilationAsync() ?? throw new Exception("Compilation failed");
-            ValidateCompilation(compilation);
-
-            _compilations.AddOrUpdate(p.Name, _ => new Tuple<Project, Compilation>(project, compilation), (_, __) => new Tuple<Project, Compilation>(project, compilation));
+            throw new Exception("Not found");
         }
-
-        if (_compilations.TryGetValue(projectName, out Tuple<Project, Compilation>? tuple))
+        finally
         {
-            return tuple.Item2;
+            generatedFilesDirectory.Delete(recursive: true);
         }
-
-        throw new Exception("Not found");
     }
 
     private static void ValidateCompilation(Compilation compilation)
@@ -56,38 +89,7 @@ public class CompileRepoM
             return;
         }
 
-        if ("RepoM.Api".Equals(compilation.AssemblyName))
-        {
-            if (errors is [{ Id: "CS8795", },])
-            {
-                return;
-            }
-        }
-
-        if ("RepoM.Plugin.AzureDevOps".Equals(compilation.AssemblyName))
-        {
-            if (errors is [{ Id: "CS8795", },])
-            {
-                return;
-            }
-        }
-
-        if ("RepoM.Plugin.EverythingFileSearch".Equals(compilation.AssemblyName))
-        {
-            if (errors.Length == 8)
-            {
-                return;
-            }
-        }
-
-        Console.WriteLine("Compilation errors:");
-        foreach (Diagnostic error in errors)
-        {
-            Console.WriteLine(error);
-        }
-
-        Console.WriteLine("Error, Exiting.");
-        Environment.Exit(1);
-        throw new Exception("Compilation error");
+        throw new InvalidOperationException(
+            $"Compilation errors in {compilation.AssemblyName}:{Environment.NewLine}{string.Join(Environment.NewLine, errors.Select(error => error.ToString()))}");
     }
 }

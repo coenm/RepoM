@@ -84,7 +84,7 @@ repository.is_bare
 
 `repository.is_worktree`
 
-True when the selected checkout is a linked worktree.
+Gets whether the selected checkout is a linked worktree.
 
 ## linux_path
 
@@ -158,15 +158,9 @@ Remotes.
 
 ## root
 
-`repository.root.path` is the primary repository's path. For a primary repository, it is its own path.
+`repository.root`
 
-## worktree_count
-
-`repository.worktree_count` is the number of eligible linked worktrees in the family.
-
-## worktrees
-
-`repository.worktrees` is an enumerable of eligible linked worktrees. Each entry has `name` and `path` properties and can be used with `foreach@1`.
+Gets the primary repository of the selected checkout.
 
 ## windows_path
 
@@ -177,3 +171,15 @@ Gets the path of the repository in windows style (i.e. use `/`). The path does N
 ### Returns
 
 The path of the repository.
+
+## worktree_count
+
+`repository.worktree_count`
+
+Gets the number of eligible linked worktrees.
+
+## worktrees
+
+`repository.worktrees`
+
+Gets the eligible linked worktrees in the repository family.
