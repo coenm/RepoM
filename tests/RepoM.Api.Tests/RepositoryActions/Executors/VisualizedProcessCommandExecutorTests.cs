@@ -5,6 +5,8 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
+using System.Threading;
 using AwesomeAssertions;
 using FakeItEasy;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -84,16 +86,45 @@ public class VisualizedProcessCommandExecutorTests
     [Fact]
     public void Execute_ReportsAnIncompleteCaptureWhenAChildKeepsTheStreamsOpen()
     {
+        string readyName = $"RepoM-Ready-{Guid.NewGuid():N}";
+        string releaseName = $"RepoM-Release-{Guid.NewGuid():N}";
+        using var ready = new EventWaitHandle(false, EventResetMode.ManualReset, readyName);
+        using var release = new EventWaitHandle(false, EventResetMode.ManualReset, releaseName);
+        var childScript = $$"""
+            $ErrorActionPreference = 'Stop'
+            $ready = [Threading.EventWaitHandle]::OpenExisting('{{readyName}}')
+            $release = [Threading.EventWaitHandle]::OpenExisting('{{releaseName}}')
+            [Console]::Out.WriteLine('child ready')
+            [Console]::Out.Flush()
+            $null = $ready.Set()
+            $null = $release.WaitOne([TimeSpan]::FromSeconds(60))
+            """;
+        string childCommand = Convert.ToBase64String(Encoding.Unicode.GetBytes(childScript));
+        var parentScript = $$"""
+            $ErrorActionPreference = 'Stop'
+            $ready = [Threading.EventWaitHandle]::OpenExisting('{{readyName}}')
+            Start-Process -FilePath "$PSHOME\powershell.exe" -NoNewWindow -ArgumentList '-NoProfile -NonInteractive -EncodedCommand {{childCommand}}'
+            if (!$ready.WaitOne([TimeSpan]::FromSeconds(30))) { exit 91 }
+            exit 0
+            """;
         var executor = new VisualizedProcessCommandExecutor([_visualizer], NullLogger.Instance);
+        var shell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
         var command = new VisualizedProcessRepositoryCommand(
-            "Inherited streams", Path.Combine(Environment.SystemDirectory, "cmd.exe"),
-            """/d /c "echo parent & start "" /b ping.exe -n 5 127.0.0.1" """,
+            "Inherited streams", shell,
+            "-NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(parentScript)),
             "test", new ProcessVisualizationOptions { ShowOnSuccess = true, });
 
-        executor.Execute(_repository, command);
+        try
+        {
+            executor.Execute(_repository, command);
+        }
+        finally
+        {
+            release.Set();
+        }
 
         var result = _visualizer.Result.Should().BeOfType<ProcessActionResult>().Subject;
-        result.ExitCode.Should().Be(0);
+        result.ExitCode.Should().Be(0, "the parent should exit after the child signals readiness");
         result.OutputTruncated.Should().BeTrue();
         result.Error.Should().Be("An output stream remained open after the process exited.");
     }
