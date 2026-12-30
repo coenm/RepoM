@@ -824,6 +824,7 @@ public partial class DemoContextMenuSnapshotTests
         container.RegisterInstance<IRepositoryMonitoringService>(monitoring);
         container.RegisterInstance<IApplicationPresentation>(new DefaultPresentation());
         container.RegisterInstance<ILogger>(NullLogger.Instance);
+        container.Collection.Register<IProcessActionVisualizer>(Array.Empty<Type>());
         container.Collection.Append<IModule>(() => container.GetInstance<IRepositoryMonitorService>(), Lifestyle.Singleton);
         return container;
     }

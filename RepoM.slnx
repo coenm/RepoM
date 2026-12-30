@@ -19,6 +19,7 @@
   <Folder Name="/Modules/">
     <Project Path="src/RepoM.Plugin.AzureDevOps/RepoM.Plugin.AzureDevOps.csproj" />
     <Project Path="src/RepoM.Plugin.Clipboard/RepoM.Plugin.Clipboard.csproj" />
+    <Project Path="src/RepoM.Plugin.DotNetTestResults/RepoM.Plugin.DotNetTestResults.csproj" />
     <Project Path="src/RepoM.Plugin.Heidi/RepoM.Plugin.Heidi.csproj" />
     <Project Path="src/RepoM.Plugin.LuceneQueryParser/RepoM.Plugin.LuceneQueryParser.csproj" />
     <Project Path="src/RepoM.Plugin.Mcp/RepoM.Plugin.Mcp.csproj" />
@@ -28,6 +29,7 @@
     <Project Path="src/RepoM.Plugin.WindowsExplorerGitInfo/RepoM.Plugin.WindowsExplorerGitInfo.csproj" />
     <Project Path="tests/RepoM.Plugin.AzureDevOps.Tests/RepoM.Plugin.AzureDevOps.Tests.csproj" />
     <Project Path="tests/RepoM.Plugin.Clipboard.Tests/RepoM.Plugin.Clipboard.Tests.csproj" />
+    <Project Path="tests/RepoM.Plugin.DotNetTestResults.Tests/RepoM.Plugin.DotNetTestResults.Tests.csproj" />
     <Project Path="tests/RepoM.Plugin.Heidi.Tests/RepoM.Plugin.Heidi.Tests.csproj" />
     <Project Path="tests/RepoM.Plugin.LuceneQueryParser.Tests/RepoM.Plugin.LuceneQueryParser.Tests.csproj" />
     <Project Path="tests/RepoM.Plugin.Mcp.Tests/RepoM.Plugin.Mcp.Tests.csproj" />
@@ -42,6 +44,10 @@
     <Project Path="src/RepoM.StartupPlugin.WorktreePreview/RepoM.StartupPlugin.WorktreePreview.csproj" />
     <Project Path="tests/RepoM.StartupPlugin.Demo.Tests/RepoM.StartupPlugin.Demo.Tests.csproj" />
     <Project Path="tests/RepoM.StartupPlugin.WorktreePreview.Tests/RepoM.StartupPlugin.WorktreePreview.Tests.csproj" />
+  </Folder>
+  <Folder Name="/TestingPlatform/">
+    <Project Path="src/RepoM.MtpReporter/RepoM.MtpReporter.csproj" />
+    <Project Path="tests/RepoM.MtpReporter.Tests/RepoM.MtpReporter.Tests.csproj" />
   </Folder>
   <Project Path="src/RepoM.Api/RepoM.Api.csproj" />
   <Project Path="src/RepoM.App/RepoM.App.csproj" />

@@ -169,6 +169,66 @@ public class DemoPackageTests
     }
 
     [Fact]
+    public async Task TerminalMenuAction_ShouldVisualizeSimulatedOutputWithoutLaunchingAProcess()
+    {
+        var directory = Directory.CreateTempSubdirectory("repom-demo-");
+        try
+        {
+            var files = new FileSystem();
+            var paths = new AppDataPathProvider(new AppDataPathConfig { AppSettingsPath = directory.FullName, }, files);
+            await DemoProfile.PrepareAsync(files, paths);
+            using var store = new RepositoryStore();
+            using var container = CreateContainer(store);
+            var visualizer = A.Fake<IProcessActionVisualizer>();
+            A.CallTo(() => visualizer.Name).Returns("console");
+            container.Collection.AppendInstance(visualizer);
+            container.RegisterInstance<IFileSystem>(files);
+            RepoM.ActionMenu.Core.Bootstrapper.RegisterServices(container);
+            await new DemoPackage().RegisterServicesAsync(container, A.Fake<IPackageConfiguration>());
+            var repository = A.Fake<IRepository>();
+            A.CallTo(() => repository.Path).Returns(@"C:\RepoM-Demo\RepoM");
+            var factory = new UserMenuActionMenuFactory(files, paths, container.GetInstance<IUserInterfaceActionMenuFactory>());
+            var menu = await factory.CreateMenuAsync(repository).ToListAsync(TestContext.Current.CancellationToken);
+            var action = menu.OfType<UserInterfaceRepositoryAction>().Single(item => item.Name == "Open in Terminal");
+            var production = container.GetInstance<ProductionServices>();
+
+            var executor = new ActionExecutor(container, NullLogger.Instance);
+            executor.Execute(repository, action.RepositoryCommand).Should().BeTrue();
+
+            A.CallTo(() => visualizer.Show(
+                A<ProcessActionResult>.That.Matches(result => result.Succeeded
+                    && result.ActionName == "Open in Terminal"
+                    && result.StandardOutput.Contains("No external process was started.")),
+                A<ProcessVisualizationOptions>.That.Matches(options => options.ShowOnSuccess))).MustHaveHappenedOnceExactly();
+            Fake.GetCalls(production.VisualizedProcessExecutor).Should().BeEmpty();
+            Fake.GetCalls(production.ProcessExecutor).Should().BeEmpty();
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void SimulatedCommand_LogsWithoutLaunchingOrShowingHiddenSuccessfulOutput()
+    {
+        var logger = A.Fake<ILogger>();
+        A.CallTo(() => logger.IsEnabled(LogLevel.Information)).Returns(true);
+        var visualizer = A.Fake<IProcessActionVisualizer>();
+        A.CallTo(() => visualizer.Name).Returns("console");
+        var executor = new DemoCommandExecutorDecorator<VisualizedProcessRepositoryCommand>(
+            () => throw new InvalidOperationException("Demo must not resolve the real executor"), logger, [visualizer]);
+        var command = new VisualizedProcessRepositoryCommand("Hidden output", "unused.exe", "", "console", new ProcessVisualizationOptions());
+
+        executor.Execute(A.Dummy<IRepository>(), command);
+
+        Fake.GetCalls(logger).Should().Contain(call => call.Method.Name == nameof(ILogger.Log)
+            && call.Arguments.Get<LogLevel>(0) == LogLevel.Information
+            && call.Arguments[2]!.ToString()!.Contains("no external action was performed", StringComparison.Ordinal));
+        Fake.GetCalls(visualizer).Should().NotContain(call => call.Method.Name == nameof(IProcessActionVisualizer.Show));
+    }
+
+    [Fact]
     public void Discovery_ShouldSelectOnlyDemoWithoutDiscoveringExternalPlugins()
     {
         var finder = A.Fake<IPluginFinder>();
@@ -209,10 +269,12 @@ public class DemoPackageTests
         container.RegisterInstance(production.Favorites);
         container.RegisterInstance(production.GitExecutor);
         container.RegisterInstance(production.ProcessExecutor);
+        container.RegisterInstance(production.VisualizedProcessExecutor);
         container.RegisterInstance<IRepositoryStore>(store);
         container.RegisterInstance<IRepositoryMonitoringService>(new RepositoryMonitoringStateService());
         container.RegisterInstance<IApplicationPresentation>(new ApplicationPresentation());
         container.RegisterInstance<ILogger>(NullLogger.Instance);
+        container.Collection.Register<IProcessActionVisualizer>(Array.Empty<Type>());
         container.Collection.Append<IModule>(() => container.GetInstance<IRepositoryMonitorService>(), Lifestyle.Singleton);
         return container;
     }
@@ -223,5 +285,6 @@ public class DemoPackageTests
         public IFavoriteStore Favorites { get; } = A.Fake<IFavoriteStore>();
         public ICommandExecutor<GitRepositoryCommand> GitExecutor { get; } = A.Fake<ICommandExecutor<GitRepositoryCommand>>();
         public ICommandExecutor<StartProcessRepositoryCommand> ProcessExecutor { get; } = A.Fake<ICommandExecutor<StartProcessRepositoryCommand>>();
+        public ICommandExecutor<VisualizedProcessRepositoryCommand> VisualizedProcessExecutor { get; } = A.Fake<ICommandExecutor<VisualizedProcessRepositoryCommand>>();
     }
 }

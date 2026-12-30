@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SimpleInjector" Version="5.6.0" />
+    <ProjectReference Include="..\RepoM.UI\RepoM.UI.csproj" />
+    <Compile Include="..\RepoM.MtpReporter\TestEvent.cs" Link="TestEvent.cs" />
+  </ItemGroup>
+</Project>

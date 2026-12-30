@@ -14,6 +14,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using RepoM.Api.Git;
 using RepoM.Core.Plugin;
 using RepoM.Core.Plugin.Common;
+using RepoM.Core.Plugin.RepositoryActions;
+using RepoM.Core.Plugin.RepositoryActions.Commands;
 using RepoM.Core.Repositories;
 using RepoM.Core.Repositories.Model;
 using RepoM.Core.Repositories.Monitoring;
@@ -99,6 +101,33 @@ public class BootstrapperTests
 
         // assert
         act.Should().NotThrow();
+    }
+
+    [Fact]
+    public void RegisterServices_ConnectsVisualizedProcessExecutorAndConsoleVisualizer()
+    {
+        var sut = new Sut();
+        sut.Container.Options.EnableAutoVerification = false;
+        sut.RegisterServices(A.Dummy<IFileSystem>(), A.Dummy<IAppDataPathProvider>());
+        sut.RegisterLogging(NullLoggerFactory.Instance);
+
+        sut.Container.GetInstance<ICommandExecutor<VisualizedProcessRepositoryCommand>>()
+            .Should().BeOfType<RepoM.Api.RepositoryActions.Decorators.LoggerCommandExecutorDecorator<VisualizedProcessRepositoryCommand>>();
+        sut.Container.GetAllInstances<IProcessActionVisualizer>().Should().ContainSingle(v => v.Name == "console");
+    }
+
+    [Fact]
+    public async Task DotNetTestResultsPlugin_RegistersItsVisualizerAlongsideConsole()
+    {
+        var sut = new Sut();
+        sut.Container.Options.EnableAutoVerification = false;
+        sut.RegisterServices(A.Dummy<IFileSystem>(), A.Dummy<IAppDataPathProvider>());
+        sut.RegisterLogging(NullLoggerFactory.Instance);
+        await new RepoM.Plugin.DotNetTestResults.DotNetTestResultsPackage()
+            .RegisterServicesAsync(sut.Container, A.Dummy<IPackageConfiguration>());
+
+        sut.Container.GetAllInstances<IProcessActionVisualizer>().Select(visualizer => visualizer.Name)
+            .Should().Contain(["console", "dotnet-test-viewer"]);
     }
 
     [Fact]
