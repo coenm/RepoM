@@ -9,6 +9,7 @@ using System.Linq;
 using System.Reactive.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Text;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
@@ -27,6 +28,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using RepoM.Api.Common;
 using RepoM.Api.Git;
+using RepoM.Api.RepositoryActions.Executors;
 using RepoM.Api.QuickFilter;
 using RepoM.UI.Controls;
 using RepoM.UI.Plugins;
@@ -39,6 +41,7 @@ using RepoM.UI.Themes;
 using RepoM.UI.ViewModels;
 using RepoM.Core.Plugin.Common;
 using RepoM.Core.Plugin.RepositoryActions;
+using RepoM.Core.Plugin.RepositoryActions.Commands;
 using RepoM.Core.Plugin.RepositoryFiltering;
 using RepoM.Core.Plugin.RepositoryFiltering.Clause;
 using RepoM.Core.Repositories;
@@ -83,12 +86,17 @@ public class RepositoryFrontendTests
             try
             {
                 startInfo.Arguments.Should().Contain(Path.Combine(Path.GetDirectoryName(eventsDirectory)!, "trx"));
+                var live = Application.Current.Windows.Cast<Window>().Single(window => window.Title == ACTION_NAME);
+                var liveContent = live.Content.Should().BeOfType<DockPanel>().Subject;
+                var liveList = liveContent.Children.OfType<ListBox>().Single();
+                liveContent.Children.OfType<ProgressBar>().Single().IsIndeterminate.Should().BeTrue();
                 var eventsFile = Path.Combine(eventsDirectory, "module.jsonl");
                 if (dismissLiveWindow)
                 {
                     await File.WriteAllTextAsync(eventsFile, """{"Version":1,"Id":""", token);
                     await Task.Delay(TimeSpan.FromSeconds(1), token);
-                    Application.Current.Windows.Cast<Window>().Should().NotContain(window => window.Title == ACTION_NAME);
+                    live.IsVisible.Should().BeTrue();
+                    liveList.Items.Cast<string>().Should().BeEmpty();
                 }
 
                 var update = new RepoM.MtpReporter.TestEvent(1, "1", "Module / SampleTest", "Running", null);
@@ -96,14 +104,11 @@ public class RepositoryFrontendTests
 
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
                 timeout.CancelAfter(TimeSpan.FromSeconds(5));
-                while (!Application.Current.Windows.Cast<Window>().Any(window => window.Title == ACTION_NAME))
+                while (!liveList.Items.Cast<string>().Contains("Running  |  Module / SampleTest"))
                 {
                     await Task.Delay(20, timeout.Token);
                 }
 
-                var live = Application.Current.Windows.Cast<Window>().Single(window => window.Title == ACTION_NAME);
-                var liveContent = live.Content.Should().BeOfType<DockPanel>().Subject;
-                var liveList = liveContent.Children.OfType<ListBox>().Single();
                 liveList.Items.Cast<string>().Should().Equal("Running  |  Module / SampleTest");
                 var failure = update with { State = "Failed", Details = "Example failure", };
                 await File.AppendAllTextAsync(eventsFile, System.Text.Json.JsonSerializer.Serialize(failure) + "\n", token);
@@ -112,12 +117,15 @@ public class RepositoryFrontendTests
                     await Task.Delay(20, timeout.Token);
                 }
 
+                liveContent.Children.OfType<TextBlock>().Single().Text.Should().Be(translations.Translate("MtpTestsCompleted", 1));
+
                 if (dismissLiveWindow)
                 {
                     await File.AppendAllTextAsync(eventsFile, System.Text.Json.JsonSerializer.Serialize(failure) + "\n", token);
                     await Task.Delay(TimeSpan.FromSeconds(1), token);
                     Application.Current.Windows.Cast<Window>().Where(window => window.Title == ACTION_NAME).Should().ContainSingle().Which.Should().BeSameAs(live);
                     live.Close();
+                    session.UpdateOutput("Output after dismissal", false, false);
                     var anotherUpdate = update with { Id = "2", Name = "Module / Another test", };
                     await File.AppendAllTextAsync(eventsFile, System.Text.Json.JsonSerializer.Serialize(anotherUpdate) + "\n", token);
                     await Task.Delay(TimeSpan.FromSeconds(1), token);
@@ -222,6 +230,7 @@ public class RepositoryFrontendTests
         return RunOnWpfDispatcherAsync(async () =>
         {
             var dispatcher = A.Fake<IThreadDispatcher>();
+            A.CallTo(() => dispatcher.Invoke(A<Action>._)).Invokes((Action action) => Application.Current.Dispatcher.Invoke(action));
             var translations = new RepoM.UI.i18n.ResourceDictionaryTranslationService();
             var logger = A.Fake<ILogger>();
             var console = new ConsoleProcessActionVisualizer(dispatcher, translations);
@@ -259,6 +268,98 @@ public class RepositoryFrontendTests
             bool LoggedWarning(string message) => Fake.GetCalls(logger).Any(call => call.Method.Name == nameof(ILogger.Log)
                 && call.Arguments.Get<LogLevel>(0) == LogLevel.Warning
                 && call.Arguments[2]?.ToString()?.Contains(message, StringComparison.Ordinal) == true);
+        });
+    }
+
+    [WpfTheory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public Task ProcessVisualizer_ShowsOutputBeforeProcessExitWithoutAReporter(bool useMtp, bool selectable)
+    {
+        return RunOnWpfDispatcherAsync(async () =>
+        {
+            var directory = Directory.CreateTempSubdirectory("repom-live-output-");
+            var releaseFile = Path.Combine(directory.FullName, "release");
+            var token = TestContext.Current.CancellationToken;
+            var dispatcher = A.Fake<IThreadDispatcher>();
+            A.CallTo(() => dispatcher.Invoke(A<Action>._)).Invokes((Action action) => Application.Current.Dispatcher.Invoke(action));
+            var translations = new RepoM.UI.i18n.ResourceDictionaryTranslationService();
+            var console = new ConsoleProcessActionVisualizer(dispatcher, translations);
+            IProcessActionVisualizer visualizer = useMtp
+                ? new RepoM.Plugin.DotNetTestResults.MtpTestVisualizer(console, translations, dispatcher, NullLogger.Instance)
+                : console;
+            var executor = new VisualizedProcessCommandExecutor([visualizer], NullLogger.Instance);
+            var repository = A.Fake<RepoM.Core.Plugin.Repository.IRepository>();
+            A.CallTo(() => repository.Path).Returns(directory.FullName);
+            var script = """
+                [Console]::Out.Write('stdout partial'); [Console]::Out.Flush()
+                [Console]::Error.Write('stderr partial'); [Console]::Error.Flush()
+                $deadline = [DateTime]::UtcNow.AddSeconds(20)
+                while (!(Test-Path -LiteralPath 'release') -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 50 }
+                if (!(Test-Path -LiteralPath 'release')) { exit 90 }
+                [Console]::Out.Write('-done')
+                exit 0
+                """;
+            const string ACTION_NAME = "Live output before process exit";
+            var command = new VisualizedProcessRepositoryCommand(ACTION_NAME,
+                Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
+                "-NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(script)),
+                visualizer.Name, new ProcessVisualizationOptions
+                {
+                    ShowOnSuccess = true,
+                    CloseAfterSeconds = 1,
+                    Selectable = selectable,
+                });
+            var execution = Task.Run(() => executor.Execute(repository, command), token);
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(15));
+                while (!Application.Current.Windows.Cast<Window>().Any(window => window.Title == ACTION_NAME))
+                {
+                    await Task.Delay(20, timeout.Token);
+                }
+
+                var live = Application.Current.Windows.Cast<Window>().Single(window => window.Title == ACTION_NAME);
+                var content = live.Content.Should().BeOfType<DockPanel>().Subject;
+                content.Children.OfType<ProgressBar>().Single().IsIndeterminate.Should().BeTrue();
+                content.Children.OfType<TextBlock>().Single().Text.Should().Be(translations.Translate("ProcessVisualizerRunning"));
+                live.ShowActivated.Should().BeFalse();
+                string Output() => selectable
+                    ? content.Children.OfType<TextBox>().Single().Text
+                    : ((TextBlock)content.Children.OfType<ScrollViewer>().Single().Content).Text;
+                while (!Output().Contains("stdout partial", StringComparison.Ordinal) || !Output().Contains("stderr partial", StringComparison.Ordinal))
+                {
+                    await Task.Delay(20, timeout.Token);
+                }
+
+                await Task.Delay(TimeSpan.FromMilliseconds(1200), timeout.Token);
+                live.IsVisible.Should().BeTrue("automatic closing must only start after completion");
+                execution.IsCompleted.Should().BeFalse("the child is waiting for the release file");
+                await File.WriteAllTextAsync(releaseFile, "", timeout.Token);
+                await execution.WaitAsync(timeout.Token);
+                live.IsVisible.Should().BeFalse();
+                var final = Application.Current.Windows.Cast<Window>().Single(window => window.Title == ACTION_NAME);
+                var finalContent = final.Content.Should().BeOfType<DockPanel>().Subject;
+                finalContent.Children.OfType<ProgressBar>().Should().BeEmpty();
+                var finalText = selectable
+                    ? finalContent.Children.OfType<TextBox>().Single().Text
+                    : ((TextBlock)finalContent.Children.OfType<ScrollViewer>().Single().Content).Text;
+                finalText.Should().Contain("stdout partial-done").And.Contain("stderr partial");
+            }
+            finally
+            {
+                await File.WriteAllTextAsync(releaseFile, "", CancellationToken.None);
+                await execution;
+                foreach (var window in Application.Current.Windows.Cast<Window>().Where(window => window.Title == ACTION_NAME).ToArray())
+                {
+                    window.Close();
+                }
+
+                directory.Delete(recursive: true);
+            }
         });
     }
 
@@ -335,6 +436,35 @@ public class RepositoryFrontendTests
                     window.Close();
                 }
             }
+        });
+    }
+
+    [WpfTheory]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    public Task ProcessVisualizer_DoesNotShowLiveOutputWhenEitherOutcomeIsDisabled(bool useMtp, bool showOnSuccess, bool showOnFailure)
+    {
+        return RunOnWpfDispatcherAsync(async () =>
+        {
+            var dispatcher = A.Fake<IThreadDispatcher>();
+            A.CallTo(() => dispatcher.Invoke(A<Action>._)).Invokes((Action action) => Application.Current.Dispatcher.Invoke(action));
+            var translations = new RepoM.UI.i18n.ResourceDictionaryTranslationService();
+            var console = new ConsoleProcessActionVisualizer(dispatcher, translations);
+            IProcessActionSessionVisualizer visualizer = useMtp
+                ? new RepoM.Plugin.DotNetTestResults.MtpTestVisualizer(console, translations, dispatcher, NullLogger.Instance)
+                : console;
+            const string ACTION_NAME = "Hidden live output";
+            using var session = visualizer.Prepare(new System.Diagnostics.ProcessStartInfo("dotnet"), ACTION_NAME,
+                new ProcessVisualizationOptions { ShowOnSuccess = showOnSuccess, ShowOnFailure = showOnFailure, });
+
+            session.UpdateOutput("hidden output", false, false);
+            await Task.Delay(150, TestContext.Current.CancellationToken);
+
+            Application.Current.Windows.Cast<Window>().Should().NotContain(window => window.Title == ACTION_NAME);
         });
     }
 

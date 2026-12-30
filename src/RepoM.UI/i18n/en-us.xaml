@@ -28,6 +28,7 @@
     <system:String x:Key="WorktreePreviewAnimations">Animations</system:String>
     <system:String x:Key="ProcessVisualizerExitCode">Exit code: {0}</system:String>
     <system:String x:Key="ProcessVisualizerStartFailed">Process did not start</system:String>
+    <system:String x:Key="ProcessVisualizerRunning">Process is running...</system:String>
     <system:String x:Key="ProcessVisualizerStdout">Standard output:</system:String>
     <system:String x:Key="ProcessVisualizerStderr">Standard error:</system:String>
     <system:String x:Key="ProcessVisualizerTruncated">Output is incomplete or was truncated.</system:String>

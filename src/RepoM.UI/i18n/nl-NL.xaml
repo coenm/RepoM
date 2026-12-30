@@ -28,6 +28,7 @@
     <system:String x:Key="WorktreePreviewAnimations">Animaties</system:String>
     <system:String x:Key="ProcessVisualizerExitCode">Afsluitcode: {0}</system:String>
     <system:String x:Key="ProcessVisualizerStartFailed">Proces kon niet worden gestart</system:String>
+    <system:String x:Key="ProcessVisualizerRunning">Proces wordt uitgevoerd...</system:String>
     <system:String x:Key="ProcessVisualizerStdout">Standaarduitvoer:</system:String>
     <system:String x:Key="ProcessVisualizerStderr">Foutuitvoer:</system:String>
     <system:String x:Key="ProcessVisualizerTruncated">De uitvoer is onvolledig of afgekapt.</system:String>

@@ -18,7 +18,8 @@ internal sealed partial class MtpTestVisualizer(
         => Show(result, options, []);
 
     public IProcessActionVisualizationSession Prepare(ProcessStartInfo startInfo, string actionName, ProcessVisualizationOptions options)
-        => new MtpRunSession(startInfo, actionName, options, this, dispatcher, translations, logger);
+        => new MtpRunSession(startInfo, actionName, options, this,
+            new ConsoleProcessActionSession(startInfo, actionName, options, console, dispatcher, translations), translations, logger);
 
     internal void Show(ProcessActionResult result, ProcessVisualizationOptions options, IReadOnlyList<MtpTestResult> tests)
     {

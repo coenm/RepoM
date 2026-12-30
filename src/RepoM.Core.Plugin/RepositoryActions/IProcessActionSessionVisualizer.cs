@@ -10,5 +10,8 @@ public interface IProcessActionSessionVisualizer : IProcessActionVisualizer
 
 public interface IProcessActionVisualizationSession : IDisposable
 {
+    /// <summary>Receives the latest bounded snapshot of one output stream, potentially from concurrent reader threads.</summary>
+    void UpdateOutput(string text, bool isStandardError, bool truncated);
+
     void Show(ProcessActionResult result);
 }

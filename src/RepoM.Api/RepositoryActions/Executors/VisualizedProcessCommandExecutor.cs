@@ -33,8 +33,9 @@ public sealed class VisualizedProcessCommandExecutor(
             RedirectStandardInput = true,
         };
         using var session = (visualizer as IProcessActionSessionVisualizer)?.Prepare(startInfo, command.Name, command.Options);
+        var liveSession = command.Options.ShowOnSuccess && command.Options.ShowOnFailure ? session : null;
         // Repository actions already execute on a worker. Keep the synchronous executor contract for decorators.
-        var result = RunAsync(startInfo, repository.Path, command.Name).GetAwaiter().GetResult();
+        var result = RunAsync(startInfo, repository.Path, command.Name, liveSession).GetAwaiter().GetResult();
         if (session is null)
         {
             ProcessActionPresentation.Show(visualizer, result, command.Options);
@@ -45,7 +46,8 @@ public sealed class VisualizedProcessCommandExecutor(
         }
     }
 
-    private async Task<ProcessActionResult> RunAsync(ProcessStartInfo startInfo, string repositoryPath, string actionName)
+    private async Task<ProcessActionResult> RunAsync(ProcessStartInfo startInfo, string repositoryPath, string actionName,
+        IProcessActionVisualizationSession? session)
     {
         using var process = new Process { StartInfo = startInfo, };
 
@@ -62,8 +64,8 @@ public sealed class VisualizedProcessCommandExecutor(
         using var drain = new CancellationTokenSource();
         using var outputReader = process.StandardOutput;
         using var errorReader = process.StandardError;
-        var stdout = ReadAsync(outputReader, drain.Token);
-        var stderr = ReadAsync(errorReader, drain.Token);
+        var stdout = ReadAsync(outputReader, drain.Token, session, isStandardError: false);
+        var stderr = ReadAsync(errorReader, drain.Token, session, isStandardError: true);
         process.StandardInput.Close();
         await process.WaitForExitAsync().ConfigureAwait(false);
         // A descendant may still hold the redirected handles after the launched process exits.
@@ -88,7 +90,8 @@ public sealed class VisualizedProcessCommandExecutor(
             output.Truncated || error.Truncated, captureError);
     }
 
-    private static async Task<(string Text, bool Truncated, string? Error)> ReadAsync(StreamReader reader, CancellationToken cancellationToken)
+    private static async Task<(string Text, bool Truncated, string? Error)> ReadAsync(StreamReader reader, CancellationToken cancellationToken,
+        IProcessActionVisualizationSession? session, bool isStandardError)
     {
         var text = new StringBuilder();
         var buffer = new char[4096];
@@ -106,6 +109,7 @@ public sealed class VisualizedProcessCommandExecutor(
                 }
 
                 text.Append(buffer, 0, read);
+                session?.UpdateOutput(text.ToString(), isStandardError, truncated);
             }
 
             return (text.ToString(), truncated, null);

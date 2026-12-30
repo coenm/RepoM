@@ -7,12 +7,11 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows;
-using System.Windows.Controls;
 using Microsoft.Extensions.Logging;
 using RepoM.Api.Common;
 using RepoM.Core.Plugin.RepositoryActions;
 using RepoM.MtpReporter;
+using RepoM.UI.RepositoryActions;
 
 internal sealed class MtpRunSession : IProcessActionVisualizationSession
 {
@@ -24,22 +23,18 @@ internal sealed class MtpRunSession : IProcessActionVisualizationSession
     private readonly ProcessVisualizationOptions _options;
     private readonly ITranslationService _translations;
     private readonly ILogger _logger;
-    private readonly IThreadDispatcher _dispatcher;
+    private readonly ConsoleProcessActionSession _console;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _monitor;
-    private Window? _window;
-    private TextBlock? _status;
-    private ListBox? _list;
-    private bool _closed;
 
     public MtpRunSession(ProcessStartInfo startInfo, string actionName, ProcessVisualizationOptions options,
-        MtpTestVisualizer visualizer, IThreadDispatcher dispatcher, ITranslationService translations, ILogger logger)
+        MtpTestVisualizer visualizer, ConsoleProcessActionSession console, ITranslationService translations, ILogger logger)
     {
         _visualizer = visualizer;
         _options = options;
         _translations = translations;
         _logger = logger;
-        _dispatcher = dispatcher;
+        _console = console;
         _directory = Directory.CreateTempSubdirectory("repom-mtp-");
         _eventsDirectory = _directory.CreateSubdirectory("events").FullName;
         _trxDirectory = Path.Combine(_directory.FullName, "trx");
@@ -49,6 +44,9 @@ internal sealed class MtpRunSession : IProcessActionVisualizationSession
             ? MonitorAsync(actionName, _stop.Token)
             : Task.CompletedTask;
     }
+
+    public void UpdateOutput(string text, bool isStandardError, bool truncated)
+        => _console.UpdateOutput(text, isStandardError, truncated);
 
     public void Show(ProcessActionResult result)
     {
@@ -81,8 +79,9 @@ internal sealed class MtpRunSession : IProcessActionVisualizationSession
                 }
 
                 previous = tests;
-                await Application.Current.Dispatcher.InvokeAsync(
-                    () => UpdateWindow(actionName, tests), System.Windows.Threading.DispatcherPriority.Background, cancellationToken).Task.ConfigureAwait(false);
+                int completed = tests.Count(test => test.State is not ("Discovered" or "Running"));
+                _console.UpdateProgress(_translations.Translate("MtpTestsCompleted", completed),
+                    tests.TakeLast(100).Select(test => $"{test.State}  |  {test.Name}").ToArray());
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -94,68 +93,13 @@ internal sealed class MtpRunSession : IProcessActionVisualizationSession
         }
     }
 
-    private void UpdateWindow(string actionName, IReadOnlyList<MtpTestResult> tests)
-    {
-        if (_closed)
-        {
-            return;
-        }
-
-        if (_window is null)
-        {
-            _status = new TextBlock { Margin = new Thickness(0, 0, 0, 5), };
-            var progress = new ProgressBar { Height = 4, IsIndeterminate = true, Margin = new Thickness(0, 0, 0, 6), };
-            _list = new ListBox();
-            var content = new DockPanel { Margin = new Thickness(12), };
-            DockPanel.SetDock(_status, Dock.Top);
-            DockPanel.SetDock(progress, Dock.Top);
-            content.Children.Add(_status);
-            content.Children.Add(progress);
-            content.Children.Add(_list);
-            var area = SystemParameters.WorkArea;
-            var main = Application.Current.MainWindow;
-            double width = Math.Min(area.Width, 520);
-            double height = Math.Min(area.Height, 260);
-            _window = new Window
-            {
-                Title = actionName,
-                Width = width,
-                Height = height,
-                ShowActivated = false,
-                ShowInTaskbar = false,
-                Opacity = _options.Opacity,
-                WindowStartupLocation = WindowStartupLocation.Manual,
-                Left = Math.Max(area.Left, area.Right - width - 12),
-                Top = Math.Max(area.Top, area.Bottom - height - 12),
-                Background = main?.TryFindResource("PreviewBackground") as System.Windows.Media.Brush ?? SystemColors.WindowBrush,
-                Foreground = main?.TryFindResource("PreviewForeground") as System.Windows.Media.Brush ?? SystemColors.WindowTextBrush,
-                Content = content,
-            };
-            _window.Closed += (_, _) => _closed = true;
-            _window.Show();
-        }
-
-        int completed = tests.Count(test => test.State is not ("Discovered" or "Running"));
-        _status!.Text = _translations.Translate("MtpTestsCompleted", completed);
-        _list!.ItemsSource = tests.TakeLast(100).Select(test => $"{test.State}  |  {test.Name}").ToArray();
-    }
-
     private void StopMonitoring()
     {
         if (!_stop.IsCancellationRequested)
         {
             _stop.Cancel();
             _monitor.GetAwaiter().GetResult();
-            if (_window is not null)
-            {
-                _dispatcher.Invoke(() =>
-                {
-                    if (!_closed)
-                    {
-                        _window.Close();
-                    }
-                });
-            }
+            _console.Dispose();
         }
     }
 

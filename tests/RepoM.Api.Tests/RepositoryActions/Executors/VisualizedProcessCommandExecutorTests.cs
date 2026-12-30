@@ -1,6 +1,7 @@
 namespace RepoM.Api.Tests.RepositoryActions.Executors;
 
 using System;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -102,6 +103,7 @@ public class VisualizedProcessCommandExecutorTests
     [InlineData(0, false, true, false)]
     [InlineData(7, false, true, true)]
     [InlineData(7, true, false, false)]
+    [InlineData(0, true, true, true)]
     public void Execute_PreparesSessionBeforeStartingAndAlwaysDisposesIt(int exitCode, bool showOnSuccess, bool showOnFailure, bool expectShown)
     {
         var visualizer = A.Fake<IProcessActionSessionVisualizer>();
@@ -117,14 +119,43 @@ public class VisualizedProcessCommandExecutorTests
 
         executor.Execute(_repository, command);
 
-        var calls = Fake.GetCalls(session);
+        var calls = Fake.GetCalls(session).Where(call => call.Method.Name != nameof(IProcessActionVisualizationSession.UpdateOutput)).ToArray();
         calls.Select(call => call.Method.Name).Should().Equal(expectShown ? ["Show", "Dispose"] : ["Dispose"]);
+        if (!showOnSuccess || !showOnFailure)
+        {
+            Fake.GetCalls(session).Should().NotContain(call => call.Method.Name == nameof(IProcessActionVisualizationSession.UpdateOutput));
+        }
+
         if (expectShown)
         {
             var result = calls.First().Arguments[0].Should().BeOfType<ProcessActionResult>().Subject;
             result.ExitCode.Should().Be(exitCode);
             result.StandardOutput.Trim().Should().Be("from session");
         }
+    }
+
+    [Fact]
+    public void Execute_StreamsBoundedSnapshotsAndFlushesBothStreamsBeforeShowingTheResult()
+    {
+        var visualizer = A.Fake<IProcessActionSessionVisualizer>();
+        var session = A.Fake<IProcessActionVisualizationSession>();
+        var updates = new ConcurrentQueue<(string Text, bool IsError, bool Truncated)>();
+        A.CallTo(() => visualizer.Name).Returns("test");
+        A.CallTo(() => visualizer.Prepare(A<ProcessStartInfo>._, A<string>._, A<ProcessVisualizationOptions>._)).Returns(session);
+        A.CallTo(() => session.UpdateOutput(A<string>._, A<bool>._, A<bool>._))
+            .Invokes((string text, bool isError, bool truncated) => updates.Enqueue((text, isError, truncated)));
+        var executor = new VisualizedProcessCommandExecutor([visualizer], NullLogger.Instance);
+        var shell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+        var command = new VisualizedProcessRepositoryCommand("Live capture", shell,
+            "-NoProfile -NonInteractive -Command \"[Console]::Out.Write(('o' * 65537) + 'last'); [Console]::Error.Write('e' * 65537); exit 7\"",
+            "test", new ProcessVisualizationOptions { ShowOnSuccess = true, });
+
+        executor.Execute(_repository, command);
+
+        updates.Should().NotBeEmpty().And.OnlyContain(update => update.Text.Length <= 65536);
+        updates.Last(update => !update.IsError).Should().Be((new string('o', 65532) + "last", false, true));
+        updates.Last(update => update.IsError).Should().Be((new string('e', 65536), true, true));
+        Fake.GetCalls(session).TakeLast(2).Select(call => call.Method.Name).Should().Equal("Show", "Dispose");
     }
 
     [Theory]

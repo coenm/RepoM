@@ -28,6 +28,7 @@
     <system:String x:Key="WorktreePreviewAnimations">动画</system:String>
     <system:String x:Key="ProcessVisualizerExitCode">退出代码：{0}</system:String>
     <system:String x:Key="ProcessVisualizerStartFailed">进程未能启动</system:String>
+    <system:String x:Key="ProcessVisualizerRunning">进程正在运行...</system:String>
     <system:String x:Key="ProcessVisualizerStdout">标准输出：</system:String>
     <system:String x:Key="ProcessVisualizerStderr">标准错误：</system:String>
     <system:String x:Key="ProcessVisualizerTruncated">输出不完整或已截断。</system:String>

@@ -41,18 +41,31 @@ The defaults are to show only on failure, close after eight seconds, allow
 selection, and use opacity `0.95`. Set `close-after-seconds: 0` to close
 manually. Without `visualizer`, the action launches as before.
 
+With both `show-on-success` and `show-on-failure` enabled, the window opens
+when the action starts. It shows a moving, indeterminate progress bar and
+updates stdout/stderr while the process runs, including partial lines.
+The automatic-close countdown starts only after completion. If either
+outcome is disabled, the window appears only after completion, for the
+enabled outcome. Closing the live window does not stop the process;
+the final result still appears when it finishes.
+
 `visualizer` supports text templates, for example
 `visualizer: '{{ selected_visualizer }}'`. If it renders to an empty or
 whitespace-only value, the action launches without visualization.
 
 Capture runs the executable directly in the repository directory, without Windows shell associations or
 interactive input. Output is held in memory only, up to 65,536 characters
-from the end of each stream, and shown after completion. The exit code is that of the process
+from the end of each stream. Live output depends on the child process flushing
+its output; RepoM cannot display text still buffered by the child.
+The exit code is that of the process
 RepoM starts, not necessarily that of any subprocess.
 
 RepoM plugins can append an `IProcessActionVisualizer` implementation to
 the Simple Injector collection of that type. Names must be unique
 (case-insensitive). `Show` may be called off the UI thread.
+For live output, implement `IProcessActionSessionVisualizer`; its session
+receives bounded snapshots through `UpdateOutput`, potentially concurrently
+from the stdout and stderr readers, and is disposed after execution.
 
 ### Microsoft Testing Platform
 
@@ -90,7 +103,8 @@ results (including failure messages and stack traces), and removes the
 directory. Include `--results-directory-layout per-module` where supported
 if multiple test modules could otherwise overwrite each other's reports.
 
-For live updates, build the separate Microsoft Testing Platform extension with
+Live console output and the moving progress bar work without TRX or a reporter.
+For additional live test states and completed counts, build the separate Microsoft Testing Platform extension with
 `dotnet pack src\RepoM.MtpReporter`, put it in a local NuGet feed, and
 reference `RepoM.MtpReporter` from each participating test project. Unlike the
 visualizer, the reporter runs in the test host, not in RepoM. The
