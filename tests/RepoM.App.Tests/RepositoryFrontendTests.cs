@@ -65,6 +65,41 @@ public class RepositoryFrontendTests
 
     private Task RunOnWpfDispatcherAsync(Func<Task> action) => _wpf.RunAsync(action);
 
+    [WpfFact]
+    public Task DotNetTestAction_DisplaysMissingProjectsAsAFailure()
+    {
+        return RunOnWpfDispatcherAsync(async () =>
+        {
+            var dispatcher = A.Fake<IThreadDispatcher>();
+            A.CallTo(() => dispatcher.Invoke(A<Action>._)).Invokes((Action action) => Application.Current.Dispatcher.Invoke(action));
+            var translations = new RepoM.UI.i18n.ResourceDictionaryTranslationService();
+            var console = new ConsoleProcessActionVisualizer(dispatcher, translations);
+            var visualizer = new RepoM.Plugin.DotNetTestResults.MtpTestVisualizer(console, translations, dispatcher, NullLogger.Instance);
+            using var container = new SimpleInjector.Container();
+            container.RegisterInstance<ICommandExecutor<RepoM.Plugin.DotNetTestResults.DotNetTestCommand>>(
+                new RepoM.Plugin.DotNetTestResults.DotNetTestCommandExecutor(visualizer, NullLogger.Instance));
+            container.RegisterDecorator(typeof(ICommandExecutor<>), typeof(RepoM.Api.RepositoryActions.Decorators.LoggerCommandExecutorDecorator<>),
+                SimpleInjector.Lifestyle.Singleton);
+            var executor = new ActionExecutor(container, NullLogger.Instance);
+            var repository = A.Fake<RepoM.Core.Plugin.Repository.IRepository>();
+            A.CallTo(() => repository.Path).Returns(AppContext.BaseDirectory);
+            var command = new RepoM.Plugin.DotNetTestResults.DotNetTestCommand("No test projects", "", ["Missing.Tests.csproj"],
+                "Release", true, "", new ProcessVisualizationOptions { ShowOnSuccess = true, CloseAfterSeconds = 0, });
+            var dispatched = await Task.Run(() => executor.Execute(repository, command), TestContext.Current.CancellationToken);
+            dispatched.Should().BeTrue();
+            var window = Application.Current.Windows.Cast<Window>().Single(w => w.Title == command.Name);
+            try
+            {
+                var content = window.Content.Should().BeOfType<DockPanel>().Subject;
+                content.Children.OfType<TextBox>().Single().Text.Should().Contain("No projects matched: Missing.Tests.csproj");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     [WpfTheory]
     [InlineData(false)]
     [InlineData(true)]

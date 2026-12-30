@@ -69,7 +69,57 @@ from the stdout and stderr readers, and is disposed after execution.
 
 ### Microsoft Testing Platform
 
-Enable the **.NET Test Results** plugin and restart RepoM. Then use:
+Enable the **.NET Test Results** plugin and restart RepoM.
+
+#### Run tests with `dotnet-test@1`
+
+```yaml
+action-menu:
+- type: dotnet-test@1
+  name: Run solution tests
+  solution: '{{ solution_file }}'
+  configuration: Release
+  arguments: '--report-trx --results-directory "{repom-results}"'
+  visualizer-options:
+    close-after-seconds: 0
+- type: dotnet-test@1
+  name: Run previously built tests
+  projects:
+    - '**/*.Tests.csproj'
+    - 'tests\SystemTests\SystemTests.csproj'
+  configuration: Release
+  no-build: true
+  enable-dynamic-repom-reporter: false
+```
+
+Specify exactly one of `solution` (a path or a template) and `projects`
+(repository-relative paths or glob patterns). Patterns ignore `bin`, `obj`
+and `.git`. Projects run once each in path order. No matches is an error.
+A failing project does not prevent subsequent projects from running; the
+combined result still fails. Counts are combined only if every run supplied a summary.
+
+RepoM builds first unless `no-build: true` is set, in which case matching
+outputs must already exist. The default configuration is `Debug`. Extra
+`arguments` go to `dotnet test`, not to the build. TRX is optional and
+requires the TRX extension described below. The .NET viewer defaults to
+showing both outcomes and live output. Use `visualizer-options` to override it.
+
+`enable-dynamic-repom-reporter` defaults to `true`. Set it to `false` to skip
+reporter discovery and manifest creation. RepoM then omits the dynamic
+loading flag. Live console output, TRX and statically registered reporters
+still work.
+
+For MTP 2.4 or later in the 2.x series, RepoM uses MSBuild to locate test
+outputs, places temporary manifests next to the modules, and runs tests
+with `--enable-dynamic-extensions`. The manifests point to the reporter
+shipped with RepoM. No project reference is needed. Only use this with
+trusted repositories: dynamic extensions run inside the test process.
+RepoM removes its manifests after the run and skips statically registered
+reporters. If preparation fails, including when an existing manifest is
+found, RepoM warns and runs that target without enabling dynamic extensions.
+It does not rerun tests after a test host failure.
+
+#### Use the viewer with `command@1`
 
 ```yaml
 - type: command@1
@@ -104,7 +154,7 @@ directory. Include `--results-directory-layout per-module` where supported
 if multiple test modules could otherwise overwrite each other's reports.
 
 Live console output and the moving progress bar work without TRX or a reporter.
-For additional live test states and completed counts, build the separate Microsoft Testing Platform extension with
+For additional live test states and completed counts with `command@1`, build the separate Microsoft Testing Platform extension with
 `dotnet pack src\RepoM.MtpReporter`, put it in a local NuGet feed, and
 reference `RepoM.MtpReporter` from each participating test project. Unlike the
 visualizer, the reporter runs in the test host, not in RepoM. The

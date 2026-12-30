@@ -49,11 +49,14 @@ internal sealed class MtpRunSession : IProcessActionVisualizationSession
         => _console.UpdateOutput(text, isStandardError, truncated);
 
     public void Show(ProcessActionResult result)
+        => Show(result, MtpTestVisualizer.Summarize(result.StandardOutput));
+
+    internal void Show(ProcessActionResult result, MtpTestSummary? summary)
     {
         StopMonitoring();
         var trx = Directory.Exists(_trxDirectory) ? MtpTestResults.ReadTrx(_trxDirectory, _logger) : [];
         var tests = trx.Count > 0 ? trx : MtpTestResults.ReadReporter(_eventsDirectory, _logger, finished: true);
-        _visualizer.Show(result, _options, tests);
+        _visualizer.Show(result, _options, tests, summary);
     }
 
     private async Task MonitorAsync(string actionName, CancellationToken cancellationToken)

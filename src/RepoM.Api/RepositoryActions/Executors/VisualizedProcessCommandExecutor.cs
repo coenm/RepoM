@@ -17,25 +17,14 @@ public sealed class VisualizedProcessCommandExecutor(
     IEnumerable<IProcessActionVisualizer> visualizers,
     ILogger logger) : ICommandExecutor<VisualizedProcessRepositoryCommand>
 {
-    private const int MAX_STREAM_CHARS = 64 * 1024;
-    private const string STREAM_TIMEOUT = "An output stream remained open after the process exited.";
-
     public void Execute(IRepository repository, VisualizedProcessRepositoryCommand command)
     {
         var visualizer = ProcessActionPresentation.Resolve(visualizers, command);
-        var startInfo = new ProcessStartInfo(command.Executable, command.Arguments)
-        {
-            WorkingDirectory = repository.Path,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            RedirectStandardInput = true,
-        };
+        var startInfo = VisualizedProcessRunner.CreateStartInfo(command.Executable, command.Arguments, repository.Path);
         using var session = (visualizer as IProcessActionSessionVisualizer)?.Prepare(startInfo, command.Name, command.Options);
         var liveSession = command.Options.ShowOnSuccess && command.Options.ShowOnFailure ? session : null;
         // Repository actions already execute on a worker. Keep the synchronous executor contract for decorators.
-        var result = RunAsync(startInfo, repository.Path, command.Name, liveSession).GetAwaiter().GetResult();
+        var result = VisualizedProcessRunner.RunAsync(startInfo, command.Name, liveSession, logger).GetAwaiter().GetResult();
         if (session is null)
         {
             ProcessActionPresentation.Show(visualizer, result, command.Options);
@@ -45,10 +34,28 @@ public sealed class VisualizedProcessCommandExecutor(
             session.Show(result);
         }
     }
+}
 
-    private async Task<ProcessActionResult> RunAsync(ProcessStartInfo startInfo, string repositoryPath, string actionName,
-        IProcessActionVisualizationSession? session)
+public static class VisualizedProcessRunner
+{
+    public const int MAX_STREAM_CHARS = 64 * 1024;
+    private const string STREAM_TIMEOUT = "An output stream remained open after the process exited.";
+
+    public static ProcessStartInfo CreateStartInfo(string executable, string arguments, string repositoryPath)
+        => new(executable, arguments)
+        {
+            WorkingDirectory = repositoryPath,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            RedirectStandardInput = true,
+        };
+
+    public static async Task<ProcessActionResult> RunAsync(ProcessStartInfo startInfo, string actionName,
+        IProcessActionVisualizationSession? session, ILogger logger)
     {
+        string repositoryPath = startInfo.WorkingDirectory;
         using var process = new Process { StartInfo = startInfo, };
 
         try

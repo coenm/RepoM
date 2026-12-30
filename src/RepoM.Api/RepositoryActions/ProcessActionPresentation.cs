@@ -17,13 +17,16 @@ public static class ProcessActionPresentation
             throw new InvalidOperationException($"Action '{command.Name}' requires exactly one registration for visualizer '{command.Visualizer}', but found {(matches.Length == 0 ? "none" : "multiple")}.");
         }
 
-        var options = command.Options;
+        ValidateOptions(command.Name, command.Options);
+        return matches[0];
+    }
+
+    public static void ValidateOptions(string name, ProcessVisualizationOptions options)
+    {
         if (options.Opacity is not (>= 0 and <= 1) || options.CloseAfterSeconds < 0)
         {
-            throw new InvalidOperationException($"Action '{command.Name}' has invalid visualizer options: opacity must be between 0 and 1 and close-after-seconds cannot be negative.");
+            throw new InvalidOperationException($"Action '{name}' has invalid visualizer options: opacity must be between 0 and 1 and close-after-seconds cannot be negative.");
         }
-
-        return matches[0];
     }
 
     public static void Show(IProcessActionVisualizer visualizer, ProcessActionResult result, ProcessVisualizationOptions options)

@@ -18,12 +18,17 @@ internal sealed partial class MtpTestVisualizer(
         => Show(result, options, []);
 
     public IProcessActionVisualizationSession Prepare(ProcessStartInfo startInfo, string actionName, ProcessVisualizationOptions options)
-        => new MtpRunSession(startInfo, actionName, options, this,
+        => CreateSession(startInfo, actionName, options);
+
+    internal MtpRunSession CreateSession(ProcessStartInfo startInfo, string actionName, ProcessVisualizationOptions options)
+        => new(startInfo, actionName, options, this,
             new ConsoleProcessActionSession(startInfo, actionName, options, console, dispatcher, translations), translations, logger);
 
     internal void Show(ProcessActionResult result, ProcessVisualizationOptions options, IReadOnlyList<MtpTestResult> tests)
+        => Show(result, options, tests, Summarize(result.StandardOutput));
+
+    internal void Show(ProcessActionResult result, ProcessVisualizationOptions options, IReadOnlyList<MtpTestResult> tests, MtpTestSummary? summary)
     {
-        var summary = Summarize(result.StandardOutput);
         console.Show(result, options, () => MtpResultHeader.Create(summary, translations, tests, options.Selectable),
             preferredHeight: tests.Count == 0 ? 280 : 380);
     }

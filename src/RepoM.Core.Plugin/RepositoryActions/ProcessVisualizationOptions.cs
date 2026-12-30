@@ -1,6 +1,6 @@
 namespace RepoM.Core.Plugin.RepositoryActions;
 
-public sealed class ProcessVisualizationOptions
+public class ProcessVisualizationOptions
 {
     public bool ShowOnSuccess { get; init; }
 
