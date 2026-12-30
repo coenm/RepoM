@@ -80,12 +80,17 @@ internal sealed class MtpRunSession : IProcessActionVisualizationSession
 
                 previous = tests;
                 int completed = tests.Count(test => test.State is not ("Discovered" or "Running"));
-                _console.UpdateProgress(_translations.Translate("MtpTestsCompleted", completed),
-                    tests.TakeLast(100).Select(test => $"{test.State}  |  {test.Name}").ToArray());
+                _console.UpdateProgress(
+                    _translations.Translate("MtpTestsCompleted", completed),
+                    tests
+                        .TakeLast(100)
+                        .Select(test => $"{test.State}  |  {test.Name}")
+                        .ToArray());
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            // Stopping the monitor cancels the timer wait as part of normal shutdown.
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or OperationCanceledException)
         {
@@ -95,12 +100,14 @@ internal sealed class MtpRunSession : IProcessActionVisualizationSession
 
     private void StopMonitoring()
     {
-        if (!_stop.IsCancellationRequested)
+        if (_stop.IsCancellationRequested)
         {
-            _stop.Cancel();
-            _monitor.GetAwaiter().GetResult();
-            _console.Dispose();
+            return;
         }
+
+        _stop.Cancel();
+        _monitor.GetAwaiter().GetResult();
+        _console.Dispose();
     }
 
     public void Dispose()

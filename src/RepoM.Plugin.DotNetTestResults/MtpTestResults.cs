@@ -83,11 +83,10 @@ internal static class MtpTestResults
         return results;
     }
 
-    private static IEnumerable<MtpTestResult> ReadReporterResults(StreamReader reader, string path, ILogger logger, bool finished)
+    private static Dictionary<string, MtpTestResult>.ValueCollection ReadReporterResults(StreamReader reader, string path, ILogger logger, bool finished)
     {
         var tests = new Dictionary<string, MtpTestResult>(StringComparer.Ordinal);
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
+        while (reader.ReadLine() is { } line)
         {
             try
             {
