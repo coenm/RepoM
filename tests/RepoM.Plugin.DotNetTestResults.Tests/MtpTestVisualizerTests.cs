@@ -179,6 +179,7 @@ public class MtpTestVisualizerTests
     }
 
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "S5332", Justification = "Standard TRX XML namespace identifier; no HTTP request is made. HTTPS would identify a different namespace.")]
     public void Trx_PrefersMergedReportsAndKeepsLeafResultsWhenSomeReportsAreInvalid()
     {
         var directory = Directory.CreateTempSubdirectory("repom-trx-tests-");

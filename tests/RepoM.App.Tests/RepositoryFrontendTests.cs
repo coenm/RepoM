@@ -313,7 +313,7 @@ public class RepositoryFrontendTests
                 {
                     var bar = header.Should().BeOfType<StackPanel>().Subject.Children.OfType<Grid>().Single();
                     window.UpdateLayout();
-                    bar.ActualWidth.Should().BeGreaterThan(0);
+                    bar.ActualWidth.Should().BePositive();
                     var segments = bar.Children.OfType<Border>().ToArray();
                     segments.Select(segment => ((SolidColorBrush)segment.Background).Color).Should().Equal(
                         Color.FromRgb(46, 160, 67), Color.FromRgb(218, 54, 51), Color.FromRgb(128, 135, 143));

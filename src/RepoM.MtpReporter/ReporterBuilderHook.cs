@@ -73,7 +73,7 @@ public static class ReporterBuilderHook
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 _unavailable = true;
-                Console.Error.WriteLine($"RepoM MTP reporter stopped writing test events: {e.Message}");
+                await Console.Error.WriteLineAsync($"RepoM MTP reporter stopped writing test events: {e.Message}");
             }
             finally
             {
