@@ -71,14 +71,14 @@ public static class VisualizedProcessRunner
         using var drain = new CancellationTokenSource();
         using var outputReader = process.StandardOutput;
         using var errorReader = process.StandardError;
-        var stdout = ReadAsync(outputReader, drain.Token, session, isStandardError: false);
-        var stderr = ReadAsync(errorReader, drain.Token, session, isStandardError: true);
+        var stdout = ReadAsync(outputReader, session, isStandardError: false, ct: drain.Token);
+        var stderr = ReadAsync(errorReader, session, isStandardError: true, ct: drain.Token);
         process.StandardInput.Close();
-        await process.WaitForExitAsync().ConfigureAwait(false);
+        await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
         // A descendant may still hold the redirected handles after the launched process exits.
         try
         {
-            await Task.WhenAll(stdout, stderr).WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            await Task.WhenAll(stdout, stderr).WaitAsync(TimeSpan.FromSeconds(2), CancellationToken.None).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
@@ -97,8 +97,7 @@ public static class VisualizedProcessRunner
             output.Truncated || error.Truncated, captureError);
     }
 
-    private static async Task<(string Text, bool Truncated, string? Error)> ReadAsync(StreamReader reader, CancellationToken cancellationToken,
-        IProcessActionVisualizationSession? session, bool isStandardError)
+    private static async Task<(string Text, bool Truncated, string? Error)> ReadAsync(StreamReader reader, IProcessActionVisualizationSession? session, bool isStandardError, CancellationToken ct)
     {
         var text = new StringBuilder();
         var buffer = new char[4096];
@@ -106,7 +105,7 @@ public static class VisualizedProcessRunner
         try
         {
             int read;
-            while ((read = await reader.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) > 0)
+            while ((read = await reader.ReadAsync(buffer.AsMemory(), ct).ConfigureAwait(false)) > 0)
             {
                 int overflow = text.Length + read - MAX_STREAM_CHARS;
                 if (overflow > 0)
@@ -121,11 +120,11 @@ public static class VisualizedProcessRunner
 
             return (text.ToString(), truncated, null);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             return (text.ToString(), true, STREAM_TIMEOUT);
         }
-        catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested)
+        catch (ObjectDisposedException) when (ct.IsCancellationRequested)
         {
             return (text.ToString(), true, STREAM_TIMEOUT);
         }

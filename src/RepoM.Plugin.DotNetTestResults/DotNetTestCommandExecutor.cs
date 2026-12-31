@@ -94,7 +94,7 @@ internal sealed class DotNetTestRun(ProcessStartInfo start, DotNetTestCommand co
         var matcher = new Matcher(StringComparison.OrdinalIgnoreCase);
         foreach (var pattern in command.Projects)
         {
-            if (string.IsNullOrWhiteSpace(pattern) || Path.IsPathRooted(pattern) || pattern.Split('/', '\\').Contains(".."))
+            if (string.IsNullOrWhiteSpace(pattern) || Path.IsPathRooted(pattern) || pattern.Split(['/', '\\'], StringSplitOptions.None).Contains(".."))
             {
                 throw new InvalidDataException($"Expected a repository-relative project path or pattern: '{pattern}'.");
             }

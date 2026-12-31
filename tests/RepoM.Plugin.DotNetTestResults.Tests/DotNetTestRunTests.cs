@@ -37,6 +37,7 @@ public sealed class DotNetTestRunTests : IDisposable
     [InlineData("a.sln", "a.csproj", "*exactly one*")]
     [InlineData("missing.slnx", "", "*not found*")]
     [InlineData("", "../*.csproj", "*relative*")]
+    [InlineData("", @"..\*.csproj", "*relative*")]
     [InlineData("", "**/*.csproj", "*No projects matched*")]
     public async Task InvalidSelectionReturnsFailure(string solution, string pattern, string message)
     {
