@@ -5,6 +5,7 @@ using RepoM.ActionMenu.Core.Yaml.Model.Templating;
 using RepoM.ActionMenu.Interface.YamlModel;
 using RepoM.ActionMenu.Interface.YamlModel.ActionMenus;
 using RepoM.ActionMenu.Interface.YamlModel.Templating;
+using RepoM.Core.Plugin.RepositoryActions;
 
 /// <summary>
 /// Action to excute a command (related to the repository)
@@ -44,6 +45,13 @@ internal sealed class RepositoryActionCommandV1 : IMenuAction, IName
     /// </summary>
     [Text]
     public Text Arguments { get; set; } = new ScribanText();
+
+    /// <summary>Optional visualizer template. An empty result starts the process without visualization.</summary>
+    [Text]
+    public Text Visualizer { get; set; } = new ScribanText();
+
+    /// <summary>Display options for the configured visualizer.</summary>
+    public ProcessVisualizationOptions? VisualizerOptions { get; init; }
 
     public override string ToString()
     {

@@ -19,6 +19,9 @@ action-menu:
   name: Open in Terminal
   command: wt.exe
   arguments: '-d "{{ repository.path }}"'
+  visualizer: console
+  visualizer-options:
+    show-on-success: true
 - type: command@1
   name: Open in Visual Studio
   command: devenv.exe

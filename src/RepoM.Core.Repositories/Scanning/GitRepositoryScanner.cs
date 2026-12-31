@@ -21,6 +21,7 @@ public sealed class GitRepositoryScanner : IRepositoryScanner
     private readonly BehaviorSubject<bool> _isScanning = new(false);
     private readonly int _degreeOfParallelism;
     private readonly GitRepositoryScannerSettings _settings;
+    private readonly Lock _stateLock = new();
     private int _activeScanCount;
     private bool _disposed;
 
@@ -50,32 +51,42 @@ public sealed class GitRepositoryScanner : IRepositoryScanner
                 _logger.LogInformation("Scan started ({Workers} workers)", _degreeOfParallelism);
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 IncrementScanCount();
+                Exception? failure = null;
                 try
                 {
                     await ScanPathsParallelAsync(paths, observer, cts.Token).ConfigureAwait(false);
-                    sw.Stop();
                     _logger.LogInformation("Scan completed in {Elapsed}", sw.Elapsed);
-                    observer.OnCompleted();
                 }
                 catch (OperationCanceledException)
                 {
-                    sw.Stop();
                     _logger.LogInformation("Scan cancelled after {Elapsed}", sw.Elapsed);
-                    observer.OnCompleted();
                 }
                 catch (Exception ex)
                 {
-                    sw.Stop();
                     _logger.LogError(ex, "Scan failed after {Elapsed}", sw.Elapsed);
-                    observer.OnError(ex);
+                    failure = ex;
+                }
+
+                // Update the scanning state before notifying: subscribers may dispose the scanner as soon as the scan completes.
+                DecrementScanCount();
+                if (_logger.IsEnabled(LogLevel.Debug))
+                {
+                    _logger.LogDebug("IsScanning = {IsScanning} (activeScanCount after decrement)", Volatile.Read(ref _activeScanCount) > 0);
+                }
+
+                try
+                {
+                    if (failure is null)
+                    {
+                        observer.OnCompleted();
+                    }
+                    else
+                    {
+                        observer.OnError(failure);
+                    }
                 }
                 finally
                 {
-                    DecrementScanCount();
-                    if (_logger.IsEnabled(LogLevel.Debug))
-                    {
-                        _logger.LogDebug("IsScanning = {IsScanning} (activeScanCount after decrement)", _isScanning.Value);
-                    }
                     cts.Dispose();
                 }
             }, CancellationToken.None);
@@ -310,7 +321,7 @@ public sealed class GitRepositoryScanner : IRepositoryScanner
     {
         if (Interlocked.Increment(ref _activeScanCount) == 1)
         {
-            _isScanning.OnNext(true);
+            PublishScanning(true);
         }
     }
 
@@ -318,19 +329,34 @@ public sealed class GitRepositoryScanner : IRepositoryScanner
     {
         if (Interlocked.Decrement(ref _activeScanCount) == 0)
         {
-            _isScanning.OnNext(false);
+            PublishScanning(false);
+        }
+    }
+
+    private void PublishScanning(bool scanning)
+    {
+        lock (_stateLock)
+        {
+            // A scan may still be finishing on a background thread when the scanner is disposed.
+            if (!_disposed)
+            {
+                _isScanning.OnNext(scanning);
+            }
         }
     }
 
     public void Dispose()
     {
-        if (_disposed)
+        lock (_stateLock)
         {
-            return;
-        }
+            if (_disposed)
+            {
+                return;
+            }
 
-        _disposed = true;
-        _isScanning.OnCompleted();
-        _isScanning.Dispose();
+            _disposed = true;
+            _isScanning.OnCompleted();
+            _isScanning.Dispose();
+        }
     }
 }

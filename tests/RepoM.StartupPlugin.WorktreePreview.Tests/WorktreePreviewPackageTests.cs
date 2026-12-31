@@ -1,5 +1,6 @@
 namespace RepoM.StartupPlugin.WorktreePreview.Tests;
 
+using System;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using FakeItEasy;
@@ -58,6 +59,7 @@ public class WorktreePreviewPackageTests
         container.RegisterInstance<IRepositoryMonitoringService>(new RepositoryMonitoringStateService());
         container.RegisterInstance<IApplicationPresentation>(new DefaultPresentation());
         container.RegisterInstance<ILogger>(NullLogger.Instance);
+        container.Collection.Register<IProcessActionVisualizer>(Array.Empty<Type>());
         container.Collection.Append<IModule>(() => container.GetInstance<IRepositoryMonitorService>(), Lifestyle.Singleton);
         return container;
     }

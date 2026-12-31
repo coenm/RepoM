@@ -19,6 +19,7 @@ For a published build, pass the startup DLL next to `RepoM.exe`.
 - Searching, expanding cards, favorites and monitoring toggles use the normal UI. Favorites are kept in memory.
 - Scanning restores the examples, including after clearing the repository list.
 - Repository commands are explicitly logged as simulated: no Git command, terminal or editor is launched.
+- Choose **Open in Terminal** to see simulated command output in the real RepoM console visualizer. No terminal opens, and the popup closes automatically.
 - Other plugins are not loaded in demo mode, so their modules and template integrations cannot start background work.
 
 The profile lives at `%LOCALAPPDATA%\RepoM\Demo`, independently of the normal profile and command-line profile overrides. Its sample action menu, sorting and filtering YAML files are reset on every demo startup. The menu entries are defined in [RepositoryActionsV2.yaml](../src/RepoM.StartupPlugin.Demo/Resources/RepositoryActionsV2.yaml); the screenshot and GIF tests render that same menu through the normal UI. Appearance and quick-filter settings remain within this separate profile.

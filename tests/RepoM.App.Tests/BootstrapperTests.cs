@@ -11,9 +11,12 @@ using FakeItEasy;
 using AwesomeAssertions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using RepoM.ActionMenu.Core;
 using RepoM.Api.Git;
 using RepoM.Core.Plugin;
 using RepoM.Core.Plugin.Common;
+using RepoM.Core.Plugin.RepositoryActions;
+using RepoM.Core.Plugin.RepositoryActions.Commands;
 using RepoM.Core.Repositories;
 using RepoM.Core.Repositories.Model;
 using RepoM.Core.Repositories.Monitoring;
@@ -22,6 +25,7 @@ using RepoM.Core.Repositories.Reading;
 using RepoM.Core.Repositories.Scanning;
 using RepoM.Core.Repositories.Store;
 using RepoM.Core.Repositories.Watching;
+using RepoM.Plugin.DotNetTestResults;
 using SimpleInjector;
 using Xunit;
 using Sut = RepoM.App.Bootstrapper;
@@ -99,6 +103,80 @@ public class BootstrapperTests
 
         // assert
         act.Should().NotThrow();
+    }
+
+    [Fact]
+    public void RegisterServices_ConnectsVisualizedProcessExecutorAndConsoleVisualizer()
+    {
+        var sut = new Sut();
+        sut.Container.Options.EnableAutoVerification = false;
+        sut.RegisterServices(A.Dummy<IFileSystem>(), A.Dummy<IAppDataPathProvider>());
+        sut.RegisterLogging(NullLoggerFactory.Instance);
+
+        sut.Container.GetInstance<ICommandExecutor<VisualizedProcessRepositoryCommand>>()
+            .Should().BeOfType<RepoM.Api.RepositoryActions.Decorators.LoggerCommandExecutorDecorator<VisualizedProcessRepositoryCommand>>();
+        sut.Container.GetAllInstances<IProcessActionVisualizer>().Should().ContainSingle(v => v.Name == "console");
+    }
+
+    [Fact]
+    public async Task DotNetTestResultsPlugin_RegistersItsVisualizerAlongsideConsole()
+    {
+        var sut = new Sut();
+        sut.Container.Options.EnableAutoVerification = false;
+        sut.RegisterServices(A.Dummy<IFileSystem>(), A.Dummy<IAppDataPathProvider>());
+        sut.RegisterLogging(NullLoggerFactory.Instance);
+        await new RepoM.Plugin.DotNetTestResults.DotNetTestResultsPackage()
+            .RegisterServicesAsync(sut.Container, A.Dummy<IPackageConfiguration>());
+
+        sut.Container.GetAllInstances<IProcessActionVisualizer>().Select(visualizer => visualizer.Name)
+            .Should().Contain(["console", "dotnet-test-viewer"]);
+        sut.Container.GetInstance<ICommandExecutor<DotNetTestCommand>>().Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task DotNetTestAction_RendersSolutionAndProjectPatternsFromYaml()
+    {
+        var files = new MockFileSystem();
+        var menu = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"{Guid.NewGuid():N}.yaml");
+        files.AddFile(menu, new MockFileData("""
+            action-menu:
+            - type: dotnet-test@1
+              name: Run solution
+              solution: '{{ "Example" }}.slnx'
+            - type: dotnet-test@1
+              name: Run projects
+              projects:
+                - '**/*.{{ "Tests" }}.csproj'
+                - 'tests\Other.csproj'
+              configuration: Release
+              no-build: true
+              enable-dynamic-repom-reporter: false
+              arguments: '--report-trx --results-directory "{repom-results}"'
+              visualizer-options:
+                close-after-seconds: 0
+            """));
+        var sut = new Sut();
+        sut.Container.Options.EnableAutoVerification = false;
+        sut.RegisterServices(files, A.Dummy<IAppDataPathProvider>());
+        sut.RegisterLogging(NullLoggerFactory.Instance);
+        sut.Container.RegisterInstance<IFileSystem>(files);
+        await new DotNetTestResultsPackage().RegisterServicesAsync(sut.Container, A.Dummy<IPackageConfiguration>());
+        var actions = await sut.Container.GetInstance<IUserInterfaceActionMenuFactory>()
+            .CreateMenuListAsync(A.Dummy<RepoM.Core.Plugin.Repository.IRepository>(), menu);
+        var commands = actions.Select(action => action.RepositoryCommand).OfType<DotNetTestCommand>().ToArray();
+        commands.Should().HaveCount(2);
+        commands[0].Solution.Should().Be("Example.slnx");
+        commands[0].Configuration.Should().Be("Debug");
+        commands[0].NoBuild.Should().BeFalse();
+        commands[0].EnableDynamicRepomReporter.Should().BeTrue();
+        commands[0].Options.ShowOnSuccess.Should().BeTrue();
+        commands[1].Projects.Should().Equal("**/*.Tests.csproj", @"tests\Other.csproj");
+        commands[1].Configuration.Should().Be("Release");
+        commands[1].NoBuild.Should().BeTrue();
+        commands[1].EnableDynamicRepomReporter.Should().BeFalse();
+        commands[1].Arguments.Should().Contain("{repom-results}");
+        commands[1].Options.ShowOnSuccess.Should().BeTrue();
+        commands[1].Options.CloseAfterSeconds.Should().Be(0);
     }
 
     [Fact]

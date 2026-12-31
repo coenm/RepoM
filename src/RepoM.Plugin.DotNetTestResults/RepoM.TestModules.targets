@@ -1,0 +1,13 @@
+<Project>
+  <Target Name="RepoMDiscoverTestModules">
+    <ItemGroup Condition="'$(IsCrossTargetingBuild)' == 'true'">
+      <_RepoMFramework Include="$(TargetFrameworks)" />
+    </ItemGroup>
+    <MSBuild Condition="'$(IsCrossTargetingBuild)' == 'true'"
+             Projects="$(MSBuildProjectFullPath)" Targets="RepoMDiscoverTestModules"
+             Properties="TargetFramework=%(_RepoMFramework.Identity)" />
+    <WriteLinesToFile Condition="'$(IsCrossTargetingBuild)' != 'true' and '$(IsTestingPlatformApplication)' == 'true'"
+                      File="$(RepoMModuleDirectory)\$([System.Guid]::NewGuid()).module"
+                      Lines="$(TargetPath);@(TestingPlatformBuilderHook->'%(TypeFullName)')" Overwrite="true" />
+  </Target>
+</Project>

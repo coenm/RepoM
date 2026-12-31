@@ -9,6 +9,7 @@ using System.Linq;
 using System.Reactive.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Text;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
@@ -27,6 +28,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using RepoM.Api.Common;
 using RepoM.Api.Git;
+using RepoM.Api.RepositoryActions.Executors;
 using RepoM.Api.QuickFilter;
 using RepoM.UI.Controls;
 using RepoM.UI.Plugins;
@@ -38,6 +40,8 @@ using RepoM.App.Tests.ViewModels;
 using RepoM.UI.Themes;
 using RepoM.UI.ViewModels;
 using RepoM.Core.Plugin.Common;
+using RepoM.Core.Plugin.RepositoryActions;
+using RepoM.Core.Plugin.RepositoryActions.Commands;
 using RepoM.Core.Plugin.RepositoryFiltering;
 using RepoM.Core.Plugin.RepositoryFiltering.Clause;
 using RepoM.Core.Repositories;
@@ -60,6 +64,493 @@ public class RepositoryFrontendTests
     }
 
     private Task RunOnWpfDispatcherAsync(Func<Task> action) => _wpf.RunAsync(action);
+
+    [WpfFact]
+    public Task DotNetTestAction_DisplaysMissingProjectsAsAFailure()
+    {
+        return RunOnWpfDispatcherAsync(async () =>
+        {
+            var dispatcher = A.Fake<IThreadDispatcher>();
+            A.CallTo(() => dispatcher.Invoke(A<Action>._)).Invokes((Action action) => Application.Current.Dispatcher.Invoke(action));
+            var translations = new RepoM.UI.i18n.ResourceDictionaryTranslationService();
+            var visualizer = new RepoM.Plugin.DotNetTestResults.MtpTestVisualizer(translations, dispatcher, NullLogger.Instance);
+            using var container = new SimpleInjector.Container();
+            container.RegisterInstance<ICommandExecutor<RepoM.Plugin.DotNetTestResults.DotNetTestCommand>>(
+                new RepoM.Plugin.DotNetTestResults.DotNetTestCommandExecutor(visualizer, NullLogger.Instance));
+            container.RegisterDecorator(typeof(ICommandExecutor<>), typeof(RepoM.Api.RepositoryActions.Decorators.LoggerCommandExecutorDecorator<>),
+                SimpleInjector.Lifestyle.Singleton);
+            var executor = new ActionExecutor(container, NullLogger.Instance);
+            var repository = A.Fake<RepoM.Core.Plugin.Repository.IRepository>();
+            A.CallTo(() => repository.Path).Returns(AppContext.BaseDirectory);
+            var command = new RepoM.Plugin.DotNetTestResults.DotNetTestCommand("No test projects", "", ["Missing.Tests.csproj"],
+                "Release", true, "", new ProcessVisualizationOptions { ShowOnSuccess = true, CloseAfterSeconds = 0, });
+            var dispatched = await Task.Run(() => executor.Execute(repository, command), TestContext.Current.CancellationToken);
+            dispatched.Should().BeTrue();
+            var window = Application.Current.Windows.Cast<Window>().Single(w => w.Title == command.Name);
+            try
+            {
+                var runner = RepoM.Plugin.DotNetTestResults.MtpTestRunnerWindow.From(window)!;
+                runner.Status.Text.Should().Be("No projects matched: Missing.Tests.csproj");
+                runner.IsOutputVisible.Should().BeTrue("without test results the output explains what went wrong");
+                RepoM.Plugin.DotNetTestResults.MtpTestRunnerWindow.TextOf(runner.Output)
+                    .Should().Contain("No projects matched: Missing.Tests.csproj");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [WpfTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task MtpVisualizer_ShouldShowLiveTestsInATreeAndKeepTheWindowForFinalDetails(bool dismissLiveWindow)
+    {
+        return RunOnWpfDispatcherAsync(async () =>
+        {
+            var token = TestContext.Current.CancellationToken;
+            var dispatcher = A.Fake<IThreadDispatcher>();
+            A.CallTo(() => dispatcher.Invoke(A<Action>._)).Invokes((Action action) => Application.Current.Dispatcher.Invoke(action));
+            var translations = new RepoM.UI.i18n.ResourceDictionaryTranslationService();
+            var visualizer = new RepoM.Plugin.DotNetTestResults.MtpTestVisualizer(translations, dispatcher, NullLogger.Instance);
+            var startInfo = new System.Diagnostics.ProcessStartInfo("dotnet", """test --report-trx --results-directory "{repom-results}" """);
+            var options = new ProcessVisualizationOptions { ShowOnSuccess = true, CloseAfterSeconds = 0, };
+            const string ACTION_NAME = "MTP live test";
+            var session = visualizer.Prepare(startInfo, ACTION_NAME, options);
+            var eventsDirectory = startInfo.Environment[RepoM.MtpReporter.TestEvent.DIRECTORY_VARIABLE]!;
+            try
+            {
+                startInfo.Arguments.Should().Contain(Path.Combine(Path.GetDirectoryName(eventsDirectory)!, "trx"));
+                var live = Application.Current.Windows.Cast<Window>().Single(window => window.Title == ACTION_NAME);
+                var runner = RepoM.Plugin.DotNetTestResults.MtpTestRunnerWindow.From(live)!;
+                runner.Activity.IsIndeterminate.Should().BeTrue();
+                runner.Activity.Visibility.Should().Be(Visibility.Visible);
+                runner.Status.Text.Should().Be(translations.Translate("ProcessVisualizerRunning"));
+                live.ResizeMode.Should().Be(ResizeMode.CanResize);
+                var eventsFile = Path.Combine(eventsDirectory, "module.jsonl");
+                if (dismissLiveWindow)
+                {
+                    await File.WriteAllTextAsync(eventsFile, """{"Version":1,"Id":""", token);
+                    await Task.Delay(TimeSpan.FromSeconds(1), token);
+                    live.IsVisible.Should().BeTrue();
+                    runner.Items().Should().BeEmpty();
+                }
+
+                var update = new RepoM.MtpReporter.TestEvent(1, "1", "Module / SampleTest", "Running", null)
+                {
+                    Module = "Module", DisplayName = "SampleTest", Namespace = "Samples", TypeName = "SampleTests", MethodName = "SampleTest",
+                };
+                await File.WriteAllTextAsync(eventsFile, System.Text.Json.JsonSerializer.Serialize(update) + "\n", token);
+
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(5));
+                RepoM.Plugin.DotNetTestResults.MtpTestNode? Test() => runner.Items()
+                    .Select(item => (RepoM.Plugin.DotNetTestResults.MtpTestNode)item.Tag)
+                    .SingleOrDefault(node => node.Test is not null);
+                while (Test()?.Outcome != RepoM.Plugin.DotNetTestResults.MtpTestOutcome.Running)
+                {
+                    await Task.Delay(20, timeout.Token);
+                }
+
+                runner.Items().Select(item => ((RepoM.Plugin.DotNetTestResults.MtpTestNode)item.Tag).Label)
+                    .Should().BeEquivalentTo("Module", "Samples", "SampleTests", "SampleTest");
+                runner.Status.Text.Should().Be(translations.Translate("MtpTestsCompleted", 0));
+                var failure = update with { State = "Failed", Details = "Full failure", Message = "Example failure", };
+                await File.AppendAllTextAsync(eventsFile, System.Text.Json.JsonSerializer.Serialize(failure) + "\n", token);
+                while (Test()?.Outcome != RepoM.Plugin.DotNetTestResults.MtpTestOutcome.Failed)
+                {
+                    await Task.Delay(20, timeout.Token);
+                }
+
+                runner.Status.Text.Should().Be(translations.Translate("MtpTestsCompleted", 1));
+
+                if (dismissLiveWindow)
+                {
+                    live.Close();
+                    session.UpdateOutput("Output after dismissal", false, false);
+                    var anotherUpdate = update with { Id = "2", DisplayName = "Another test", MethodName = "AnotherTest", };
+                    await File.AppendAllTextAsync(eventsFile, System.Text.Json.JsonSerializer.Serialize(anotherUpdate) + "\n", token);
+                    await Task.Delay(TimeSpan.FromSeconds(1), token);
+                    Application.Current.Windows.Cast<Window>().Should().NotContain(window => window.Title == ACTION_NAME);
+                }
+                else
+                {
+                    Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(eventsDirectory)!, "trx"));
+                }
+
+                await Task.Run(() => session.Show(new ProcessActionResult(ACTION_NAME, @"C:\repo", 2, "", "", false, null)), token);
+                var final = Application.Current.Windows.Cast<Window>().Single(window => window.Title == ACTION_NAME);
+                if (dismissLiveWindow)
+                {
+                    final.Should().NotBeSameAs(live);
+                }
+                else
+                {
+                    final.Should().BeSameAs(live, "the live runner window turns into the result window");
+                }
+
+                var result = RepoM.Plugin.DotNetTestResults.MtpTestRunnerWindow.From(final)!;
+                result.Activity.Visibility.Should().Be(Visibility.Collapsed);
+                result.Status.Text.Should().Be(translations.Translate("MtpRunnerStatusFailed", 1, dismissLiveWindow ? 2 : 1));
+                result.DetailsTitle.Text.Should().Be("Samples.SampleTests.SampleTest", "the first failure is selected automatically");
+                RepoM.Plugin.DotNetTestResults.MtpTestRunnerWindow.TextOf(result.Details).Should().Contain("Example failure");
+
+                var test = result.Items().Single(item => ((RepoM.Plugin.DotNetTestResults.MtpTestNode)item.Tag).Label == "SampleTest");
+                result.SelectFilter(RepoM.Plugin.DotNetTestResults.MtpTestOutcome.Passed);
+                test.Visibility.Should().Be(Visibility.Collapsed);
+                result.SelectFilter(RepoM.Plugin.DotNetTestResults.MtpTestOutcome.Failed);
+                test.Visibility.Should().Be(Visibility.Visible);
+                result.SelectFilter(null);
+                result.Search("does not exist");
+                test.Visibility.Should().Be(Visibility.Collapsed);
+                result.Search("sampletests");
+                test.Visibility.Should().Be(Visibility.Visible, "matching a class shows its tests");
+            }
+            finally
+            {
+                await Task.Run(session.Dispose, CancellationToken.None);
+                foreach (var window in Application.Current.Windows.Cast<Window>().Where(window => window.Title == ACTION_NAME).ToArray())
+                {
+                    window.Close();
+                }
+            }
+
+            Directory.Exists(eventsDirectory).Should().BeFalse();
+        });
+    }
+
+    [WpfFact]
+    public Task MtpVisualizer_PrefersTrxDetailsAndShowsNonSelectableOutputAfterRunnerError()
+    {
+        return RunOnWpfDispatcherAsync(async () =>
+        {
+            var dispatcher = A.Fake<IThreadDispatcher>();
+            A.CallTo(() => dispatcher.Invoke(A<Action>._)).Invokes((Action action) => Application.Current.Dispatcher.Invoke(action));
+            var translations = new RepoM.UI.i18n.ResourceDictionaryTranslationService();
+            var visualizer = new RepoM.Plugin.DotNetTestResults.MtpTestVisualizer(translations, dispatcher, NullLogger.Instance);
+            var startInfo = new System.Diagnostics.ProcessStartInfo("dotnet");
+            var options = new ProcessVisualizationOptions { CloseAfterSeconds = 0, Selectable = false, };
+            const string ACTION_NAME = "MTP capture warning";
+            using var session = visualizer.Prepare(startInfo, ACTION_NAME, options);
+            var eventsDirectory = startInfo.Environment[RepoM.MtpReporter.TestEvent.DIRECTORY_VARIABLE]!;
+            var trxDirectory = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(eventsDirectory)!, "trx"));
+            var token = TestContext.Current.CancellationToken;
+            await File.WriteAllTextAsync(Path.Combine(eventsDirectory, "events.jsonl"),
+                """{"Version":1,"Id":"1","Name":"Live only","State":"Running"}""", token);
+            await File.WriteAllTextAsync(Path.Combine(trxDirectory.FullName, "final.trx"), """
+                <TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+                  <Results>
+                    <UnitTestResult testName="Final result" outcome="Failed">
+                      <Output><ErrorInfo><Message>From TRX</Message></ErrorInfo></Output>
+                    </UnitTestResult>
+                  </Results>
+                </TestRun>
+                """, token);
+            const string OUTPUT = """
+                Test run summary: Zero tests ran
+                  error: 1
+                  total: 0
+                  failed: 0
+                  succeeded: 0
+                  skipped: 0
+                  duration: 1s
+                """;
+            session.Show(new ProcessActionResult(ACTION_NAME, @"C:\repo", 8, OUTPUT, "", true, "Capture warning"));
+            var window = Application.Current.Windows.Cast<Window>().Single(w => w.Title == ACTION_NAME);
+            try
+            {
+                var runner = RepoM.Plugin.DotNetTestResults.MtpTestRunnerWindow.From(window)!;
+                runner.Info.Text.Should().Contain(translations.Translate("MtpSummaryRunErrors", 1));
+                runner.Status.Text.Should().Be(translations.Translate("MtpRunnerStatusFailed", 1, 1));
+                runner.Items().Select(item => ((RepoM.Plugin.DotNetTestResults.MtpTestNode)item.Tag).Label)
+                    .Should().Contain("Final result").And.NotContain("Live only");
+                runner.DetailsTitle.Text.Should().Be("Final result");
+                runner.Details.Should().BeOfType<ScrollViewer>();
+                RepoM.Plugin.DotNetTestResults.MtpTestRunnerWindow.TextOf(runner.Details).Should().Contain("From TRX");
+                runner.Output.Should().BeOfType<ScrollViewer>();
+                RepoM.Plugin.DotNetTestResults.MtpTestRunnerWindow.TextOf(runner.Output)
+                    .Should().Contain("Capture warning").And.Contain(translations.Translate("ProcessVisualizerTruncated"));
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [WpfFact]
+    public Task MtpVisualizer_LogsWhenLiveUpdatesAndCleanupCannotComplete()
+    {
+        return RunOnWpfDispatcherAsync(async () =>
+        {
+            var dispatcher = A.Fake<IThreadDispatcher>();
+            A.CallTo(() => dispatcher.Invoke(A<Action>._)).Invokes((Action action) => Application.Current.Dispatcher.Invoke(action));
+            var translations = new RepoM.UI.i18n.ResourceDictionaryTranslationService();
+            var logger = A.Fake<ILogger>();
+            var visualizer = new RepoM.Plugin.DotNetTestResults.MtpTestVisualizer(translations, dispatcher, logger);
+            var startInfo = new System.Diagnostics.ProcessStartInfo("dotnet");
+            var session = visualizer.Prepare(startInfo, "MTP interrupted", new ProcessVisualizationOptions { ShowOnSuccess = true, });
+            var eventsDirectory = startInfo.Environment[RepoM.MtpReporter.TestEvent.DIRECTORY_VARIABLE]!;
+            var runDirectory = Path.GetDirectoryName(eventsDirectory)!;
+            try
+            {
+                using var lockedFile = File.Create(Path.Combine(runDirectory, "locked.tmp"));
+                try
+                {
+                    Directory.Delete(eventsDirectory);
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(5));
+                    while (!LoggedWarning("Live test updates stopped"))
+                    {
+                        await Task.Delay(20, timeout.Token);
+                    }
+                }
+                finally
+                {
+                    await Task.Run(session.Dispose, CancellationToken.None);
+                }
+
+                LoggedWarning("Could not remove temporary test artifacts").Should().BeTrue();
+                Application.Current.Windows.Cast<Window>().Should().NotContain(window => window.Title == "MTP interrupted");
+            }
+            finally
+            {
+                Directory.Delete(runDirectory, recursive: true);
+            }
+
+            bool LoggedWarning(string message) => Fake.GetCalls(logger).Any(call => call.Method.Name == nameof(ILogger.Log)
+                && call.Arguments.Get<LogLevel>(0) == LogLevel.Warning
+                && call.Arguments[2]?.ToString()?.Contains(message, StringComparison.Ordinal) == true);
+        });
+    }
+
+    [WpfTheory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public Task ProcessVisualizer_ShowsOutputBeforeProcessExitWithoutAReporter(bool useMtp, bool selectable)
+    {
+        return RunOnWpfDispatcherAsync(async () =>
+        {
+            var directory = Directory.CreateTempSubdirectory("repom-live-output-");
+            var releaseFile = Path.Combine(directory.FullName, "release");
+            var token = TestContext.Current.CancellationToken;
+            var dispatcher = A.Fake<IThreadDispatcher>();
+            A.CallTo(() => dispatcher.Invoke(A<Action>._)).Invokes((Action action) => Application.Current.Dispatcher.Invoke(action));
+            var translations = new RepoM.UI.i18n.ResourceDictionaryTranslationService();
+            var console = new ConsoleProcessActionVisualizer(dispatcher, translations);
+            IProcessActionVisualizer visualizer = useMtp
+                ? new RepoM.Plugin.DotNetTestResults.MtpTestVisualizer(translations, dispatcher, NullLogger.Instance)
+                : console;
+            var executor = new VisualizedProcessCommandExecutor([visualizer], NullLogger.Instance);
+            var repository = A.Fake<RepoM.Core.Plugin.Repository.IRepository>();
+            A.CallTo(() => repository.Path).Returns(directory.FullName);
+            var script = """
+                [Console]::Out.Write('stdout partial'); [Console]::Out.Flush()
+                [Console]::Error.Write('stderr partial'); [Console]::Error.Flush()
+                $deadline = [DateTime]::UtcNow.AddSeconds(20)
+                while (!(Test-Path -LiteralPath 'release') -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 50 }
+                if (!(Test-Path -LiteralPath 'release')) { exit 90 }
+                [Console]::Out.Write('-done')
+                exit 0
+                """;
+            const string ACTION_NAME = "Live output before process exit";
+            var command = new VisualizedProcessRepositoryCommand(ACTION_NAME,
+                Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
+                "-NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(script)),
+                visualizer.Name, new ProcessVisualizationOptions
+                {
+                    ShowOnSuccess = true,
+                    CloseAfterSeconds = 1,
+                    Selectable = selectable,
+                });
+            var execution = Task.Run(() => executor.Execute(repository, command), token);
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(15));
+                while (!Application.Current.Windows.Cast<Window>().Any(window => window.Title == ACTION_NAME))
+                {
+                    await Task.Delay(20, timeout.Token);
+                }
+
+                var live = Application.Current.Windows.Cast<Window>().Single(window => window.Title == ACTION_NAME);
+                live.ShowActivated.Should().BeFalse();
+                var runner = useMtp ? RepoM.Plugin.DotNetTestResults.MtpTestRunnerWindow.From(live)! : null;
+                var content = live.Content as DockPanel;
+                if (runner is null)
+                {
+                    content!.Children.OfType<ProgressBar>().Single().IsIndeterminate.Should().BeTrue();
+                    content.Children.OfType<TextBlock>().Single().Text.Should().Be(translations.Translate("ProcessVisualizerRunning"));
+                }
+                else
+                {
+                    runner.Activity.IsIndeterminate.Should().BeTrue();
+                    runner.Status.Text.Should().Be(translations.Translate("ProcessVisualizerRunning"));
+                }
+
+                string Output() => runner is not null
+                    ? RepoM.Plugin.DotNetTestResults.MtpTestRunnerWindow.TextOf(runner.Output)
+                    : selectable
+                        ? content!.Children.OfType<TextBox>().Single().Text
+                        : ((TextBlock)content!.Children.OfType<ScrollViewer>().Single().Content).Text;
+                while (!Output().Contains("stdout partial", StringComparison.Ordinal) || !Output().Contains("stderr partial", StringComparison.Ordinal))
+                {
+                    await Task.Delay(20, timeout.Token);
+                }
+
+                await Task.Delay(TimeSpan.FromMilliseconds(1200), timeout.Token);
+                live.IsVisible.Should().BeTrue("automatic closing must only start after completion");
+                execution.IsCompleted.Should().BeFalse("the child is waiting for the release file");
+                await File.WriteAllTextAsync(releaseFile, "", timeout.Token);
+                await execution.WaitAsync(timeout.Token);
+                var final = Application.Current.Windows.Cast<Window>().Single(window => window.Title == ACTION_NAME);
+                string finalText;
+                if (runner is not null)
+                {
+                    final.Should().BeSameAs(live);
+                    runner.Activity.Visibility.Should().Be(Visibility.Collapsed);
+                    runner.Output.Should().BeOfType(selectable ? typeof(TextBox) : typeof(ScrollViewer));
+                    finalText = Output();
+                }
+                else
+                {
+                    live.IsVisible.Should().BeFalse();
+                    var finalContent = final.Content.Should().BeOfType<DockPanel>().Subject;
+                    finalContent.Children.OfType<ProgressBar>().Should().BeEmpty();
+                    finalText = selectable
+                        ? finalContent.Children.OfType<TextBox>().Single().Text
+                        : ((TextBlock)finalContent.Children.OfType<ScrollViewer>().Single().Content).Text;
+                }
+
+                finalText.Should().Contain("stdout partial-done").And.Contain("stderr partial");
+            }
+            finally
+            {
+                await File.WriteAllTextAsync(releaseFile, "", CancellationToken.None);
+                await execution;
+                foreach (var window in Application.Current.Windows.Cast<Window>().Where(window => window.Title == ACTION_NAME).ToArray())
+                {
+                    window.Close();
+                }
+
+                directory.Delete(recursive: true);
+            }
+        });
+    }
+
+    [WpfTheory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public Task ProcessVisualizer_ShouldDisplayOutputAndCloseAutomatically(bool showMtpSummary, bool startFailed)
+    {
+        return RunOnWpfDispatcherAsync(async () =>
+        {
+            var dispatcher = A.Fake<IThreadDispatcher>();
+            A.CallTo(() => dispatcher.Invoke(A<Action>._)).Invokes((Action action) => action());
+            var translations = new RepoM.UI.i18n.ResourceDictionaryTranslationService();
+            var console = new ConsoleProcessActionVisualizer(dispatcher, translations);
+            IProcessActionVisualizer sut = showMtpSummary
+                ? new RepoM.Plugin.DotNetTestResults.MtpTestVisualizer(translations, dispatcher, NullLogger.Instance)
+                : console;
+            const string OUTPUT = """
+                Test run summary: Failed!
+                  total: 6
+                  failed: 2
+                  succeeded: 3
+                  skipped: 1
+                  duration: 1s
+                """;
+            var result = startFailed
+                ? new ProcessActionResult("Process visualizer test", @"C:\repo", null, "", "", false, "File not found")
+                : new ProcessActionResult("Process visualizer test", @"C:\repo", 1, OUTPUT, "stderr example", false, null);
+            sut.Show(result, new ProcessVisualizationOptions { CloseAfterSeconds = 1, });
+
+            var window = Application.Current.Windows.Cast<Window>().Single(w => w.Title == result.ActionName);
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.Closed += (_, _) => closed.TrySetResult();
+            try
+            {
+                window.ShowActivated.Should().BeFalse();
+                var runner = showMtpSummary ? RepoM.Plugin.DotNetTestResults.MtpTestRunnerWindow.From(window)! : null;
+                var content = window.Content as DockPanel;
+                var output = runner is null
+                    ? content!.Children.OfType<TextBox>().Single()
+                    : runner.Output.Should().BeOfType<TextBox>().Subject;
+                output.IsReadOnly.Should().BeTrue();
+                if (startFailed)
+                {
+                    output.Text.Should().Be("File not found");
+                    content!.Children.OfType<TextBlock>().Single().Text.Should().Contain(translations.Translate("ProcessVisualizerStartFailed"));
+                }
+                else
+                {
+                    output.Text.Should().Contain(result.StandardOutput).And.Contain(result.StandardError);
+                }
+
+                if (runner is not null)
+                {
+                    runner.Status.Text.Should().Be(translations.Translate("MtpRunnerStatusFailed", 2, 6));
+                    runner.IsOutputVisible.Should().BeTrue("there are no per-test results to show");
+                    var bar = runner.OutcomeBar;
+                    window.UpdateLayout();
+                    bar.ActualWidth.Should().BePositive();
+                    var segments = bar.Children.OfType<Border>().ToArray();
+                    segments.Select(segment => ((SolidColorBrush)segment.Background).Color).Should().Equal(
+                        Color.FromRgb(46, 160, 67), Color.FromRgb(218, 54, 51), Color.FromRgb(128, 135, 143));
+                    segments[0].ActualWidth.Should().BeApproximately(bar.ActualWidth / 2, 1);
+                    segments[1].ActualWidth.Should().BeApproximately(bar.ActualWidth / 3, 1);
+                    segments[2].ActualWidth.Should().BeApproximately(bar.ActualWidth / 6, 1);
+                }
+                else
+                {
+                    content!.Children.OfType<StackPanel>().Should().BeEmpty();
+                }
+
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+                window.IsVisible.Should().BeFalse();
+            }
+            finally
+            {
+                if (window.IsVisible)
+                {
+                    window.Close();
+                }
+            }
+        });
+    }
+
+    [WpfTheory]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    public Task ProcessVisualizer_DoesNotShowLiveOutputWhenEitherOutcomeIsDisabled(bool useMtp, bool showOnSuccess, bool showOnFailure)
+    {
+        return RunOnWpfDispatcherAsync(async () =>
+        {
+            var dispatcher = A.Fake<IThreadDispatcher>();
+            A.CallTo(() => dispatcher.Invoke(A<Action>._)).Invokes((Action action) => Application.Current.Dispatcher.Invoke(action));
+            var translations = new RepoM.UI.i18n.ResourceDictionaryTranslationService();
+            var console = new ConsoleProcessActionVisualizer(dispatcher, translations);
+            IProcessActionSessionVisualizer visualizer = useMtp
+                ? new RepoM.Plugin.DotNetTestResults.MtpTestVisualizer(translations, dispatcher, NullLogger.Instance)
+                : console;
+            const string ACTION_NAME = "Hidden live output";
+            using var session = visualizer.Prepare(new System.Diagnostics.ProcessStartInfo("dotnet"), ACTION_NAME,
+                new ProcessVisualizationOptions { ShowOnSuccess = showOnSuccess, ShowOnFailure = showOnFailure, });
+
+            session.UpdateOutput("hidden output", false, false);
+            await Task.Delay(150, TestContext.Current.CancellationToken);
+
+            Application.Current.Windows.Cast<Window>().Should().NotContain(window => window.Title == ACTION_NAME);
+        });
+    }
 
     [WpfTheory]
     [InlineData("Dark")]

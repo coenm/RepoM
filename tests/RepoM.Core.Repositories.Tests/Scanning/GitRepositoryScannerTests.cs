@@ -293,13 +293,9 @@ public class GitRepositoryScannerTests : IDisposable
         // Act
         IList<string> foundPaths = await _sut.Scan([@"c:\repos",], TestContext.Current.CancellationToken).ToList();
 
-        // Allow time for the async pipeline to emit final IsScanning=false
-        await Task.Delay(200, TestContext.Current.CancellationToken);
-
-        // Assert
+        // Assert - the scanning state is final once the scan completes, so the scanner can be disposed right away
         foundPaths.Should().ContainSingle();
-        scanningValues.Should().Contain(true, "IsScanning should have been true during scan");
-        scanningValues.Last().Should().BeFalse("IsScanning should be false after scan completes");
+        scanningValues.Should().Equal(false, true, false);
     }
 
     [Fact]

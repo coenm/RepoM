@@ -1,0 +1,8 @@
+<Project>
+  <ItemGroup>
+    <TestingPlatformBuilderHook Include="C9977760-4DD7-402A-81E7-86D9D7B18745">
+      <DisplayName>RepoM MTP reporter</DisplayName>
+      <TypeFullName>RepoM.MtpReporter.ReporterBuilderHook</TypeFullName>
+    </TestingPlatformBuilderHook>
+  </ItemGroup>
+</Project>

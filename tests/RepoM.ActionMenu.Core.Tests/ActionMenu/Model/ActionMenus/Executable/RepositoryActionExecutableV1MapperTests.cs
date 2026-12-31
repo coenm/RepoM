@@ -32,6 +32,7 @@ public class RepositoryActionExecutableV1MapperTests
         _context = A.Fake<IActionMenuGenerationContext>();
         _repository = A.Fake<IRepository>();
         A.CallTo(() => _context.RenderStringAsync(A<string>._)).ReturnsLazily(call => Task.FromResult(call.Arguments[0] + "(evaluated)"));
+        A.CallTo(() => _context.RenderStringAsync(string.Empty)).Returns(string.Empty);
 
         _verifySettings.DisableRequireUniquePrefix();
     }
@@ -69,6 +70,7 @@ public class RepositoryActionExecutableV1MapperTests
         var result = await _sut.MapAsync(_action, _context, _repository).ToListAsync(TestContext.Current.CancellationToken);
     
         // assert
+        result.Should().ContainSingle();
         await Verifier.Verify(result, _verifySettings).IgnoreMembersWithType<IRepository>();
     }   
 }

@@ -148,6 +148,8 @@ internal sealed class Bootstrapper
         Container.Register<IRepositoryComparerFactory<SumComparerConfigurationV1>, SumRepositoryComparerFactory>(Lifestyle.Singleton);
 
         Container.RegisterSingleton<ActionExecutor>();
+        Container.RegisterSingleton<ConsoleProcessActionVisualizer>();
+        Container.Collection.Append<IProcessActionVisualizer>(() => Container.GetInstance<ConsoleProcessActionVisualizer>(), Lifestyle.Singleton);
         Container.Register(typeof(ICommandExecutor<>), [typeof(CoreBootstrapper).Assembly,], Lifestyle.Singleton);
         Container.RegisterDecorator(
             typeof(ICommandExecutor<>),
