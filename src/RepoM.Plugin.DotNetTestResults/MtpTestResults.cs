@@ -154,40 +154,42 @@ internal static class MtpTestResults
         {
             var name = (string?)entry.Attribute("testName");
             var outcome = (string?)entry.Attribute("outcome");
-            if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(outcome))
+            if (!string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(outcome))
             {
-                continue;
+                var testId = (string?)entry.Attribute("testId");
+                yield return ReadTrxResult(entry, name, outcome, testId is null ? null : definitions.GetValueOrDefault(testId));
             }
-
-            var output = entry.Element(_trx + "Output");
-            var error = output?.Element(_trx + "ErrorInfo");
-            var message = (string?)error?.Element(_trx + "Message");
-            var stackTrace = (string?)error?.Element(_trx + "StackTrace");
-            var duration = (string?)entry.Attribute("duration");
-            var details = string.Join(Environment.NewLine,
-                new[] { duration, message, stackTrace, }.Where(part => !string.IsNullOrWhiteSpace(part)));
-
-            var testId = (string?)entry.Attribute("testId");
-            var definition = testId is not null ? definitions.GetValueOrDefault(testId) : null;
-            var method = definition?.Element(_trx + "TestMethod");
-            var className = (string?)method?.Attribute("className");
-            int split = className?.LastIndexOf('.') ?? -1;
-            var storage = (string?)definition?.Attribute("storage");
-
-            yield return new MtpTestResult(name, outcome == "NotExecuted" ? "Skipped" : outcome, details)
-            {
-                Id = (string?)entry.Attribute("executionId") ?? testId,
-                Module = string.IsNullOrWhiteSpace(storage) ? null : Path.GetFileNameWithoutExtension(storage),
-                DisplayName = name,
-                Namespace = split > 0 ? className![..split] : null,
-                TypeName = string.IsNullOrWhiteSpace(className) ? null : className[(split + 1)..],
-                MethodName = (string?)method?.Attribute("name"),
-                Duration = TimeSpan.TryParse(duration, CultureInfo.InvariantCulture, out var elapsed) ? elapsed : null,
-                Message = message,
-                StackTrace = stackTrace,
-                Output = JoinOutput((string?)output?.Element(_trx + "StdOut"), (string?)output?.Element(_trx + "StdErr")),
-            };
         }
+    }
+
+    private static MtpTestResult ReadTrxResult(XElement entry, string name, string outcome, XElement? definition)
+    {
+        var output = entry.Element(_trx + "Output");
+        var error = output?.Element(_trx + "ErrorInfo");
+        var message = (string?)error?.Element(_trx + "Message");
+        var stackTrace = (string?)error?.Element(_trx + "StackTrace");
+        var duration = (string?)entry.Attribute("duration");
+        var details = string.Join(Environment.NewLine,
+            new[] { duration, message, stackTrace, }.Where(part => !string.IsNullOrWhiteSpace(part)));
+
+        var method = definition?.Element(_trx + "TestMethod");
+        var className = (string?)method?.Attribute("className");
+        int split = className?.LastIndexOf('.') ?? -1;
+        var storage = (string?)definition?.Attribute("storage");
+
+        return new MtpTestResult(name, outcome == "NotExecuted" ? "Skipped" : outcome, details)
+        {
+            Id = (string?)entry.Attribute("executionId") ?? (string?)entry.Attribute("testId"),
+            Module = string.IsNullOrWhiteSpace(storage) ? null : Path.GetFileNameWithoutExtension(storage),
+            DisplayName = name,
+            Namespace = split > 0 ? className![..split] : null,
+            TypeName = string.IsNullOrWhiteSpace(className) ? null : className[(split + 1)..],
+            MethodName = (string?)method?.Attribute("name"),
+            Duration = TimeSpan.TryParse(duration, CultureInfo.InvariantCulture, out var elapsed) ? elapsed : null,
+            Message = message,
+            StackTrace = stackTrace,
+            Output = JoinOutput((string?)output?.Element(_trx + "StdOut"), (string?)output?.Element(_trx + "StdErr")),
+        };
     }
 
     private static string? JoinOutput(string? standardOutput, string? standardError)

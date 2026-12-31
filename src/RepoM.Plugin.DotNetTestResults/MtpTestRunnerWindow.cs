@@ -41,7 +41,6 @@ internal sealed class MtpTestRunnerWindow
     private readonly TextBlock _waiting;
     private readonly TextBlock _detailsSubtitle;
     private readonly FrameworkElement _testsView;
-    private readonly RadioButton _testsTab;
     private readonly RadioButton _outputTab;
     private readonly RadioButton _allFilter;
     private readonly TextBlock _allFilterText;
@@ -76,11 +75,11 @@ internal sealed class MtpTestRunnerWindow
         _activity = new ProgressBar { Height = 3, IsIndeterminate = true, Margin = new Thickness(0, 4, 0, 0), };
 
         var toolbar = new DockPanel { Margin = new Thickness(0, 8, 0, 6), LastChildFill = false, };
-        _testsTab = CreateToggle(translations.Translate("MtpRunnerTestsTab"));
+        var testsTab = CreateToggle(translations.Translate("MtpRunnerTestsTab"));
         _outputTab = CreateToggle(translations.Translate("MtpRunnerOutputTab"));
-        _testsTab.IsChecked = true;
+        testsTab.IsChecked = true;
         var tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 12, 0), };
-        tabs.Children.Add(_testsTab);
+        tabs.Children.Add(testsTab);
         tabs.Children.Add(_outputTab);
         DockPanel.SetDock(tabs, Dock.Left);
         toolbar.Children.Add(tabs);
@@ -171,7 +170,7 @@ internal sealed class MtpTestRunnerWindow
 
         Output = CreateText(options.Selectable, Window);
         Output.Visibility = Visibility.Collapsed;
-        _testsTab.Checked += (_, _) => ShowView(tests: true);
+        testsTab.Checked += (_, _) => ShowView(tests: true);
         _outputTab.Checked += (_, _) => ShowView(tests: false);
 
         var root = new DockPanel { Margin = new Thickness(12), };
@@ -534,7 +533,7 @@ internal sealed class MtpTestRunnerWindow
         }
     }
 
-    private FrameworkElement CreateHeader(MtpTestNode node)
+    private StackPanel CreateHeader(MtpTestNode node)
     {
         var header = new StackPanel { Orientation = Orientation.Horizontal, };
         header.Children.Add(CreateGlyph(node.Outcome, 13));
@@ -862,7 +861,7 @@ internal sealed class MtpTestRunnerWindow
         }
     }
 
-    private FrameworkElement CreateSearchBox(string hint)
+    private Grid CreateSearchBox(string hint)
     {
         var box = new TextBox
         {
