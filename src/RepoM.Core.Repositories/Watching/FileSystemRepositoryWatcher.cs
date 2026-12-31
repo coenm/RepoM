@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Abstractions;
+using System.Reactive.Concurrency;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using Microsoft.Extensions.Logging;
@@ -14,14 +15,23 @@ public sealed class FileSystemRepositoryWatcher : IRepositoryWatcher
     private readonly IFileSystem _fileSystem;
     private readonly ILogger _logger;
     private readonly TimeSpan _debounceInterval;
+    private readonly IScheduler _scheduler;
     private bool _disposed;
 
     public FileSystemRepositoryWatcher(IFileSystem fileSystem, ILogger logger)
+        : this(fileSystem, logger, DefaultScheduler.Instance)
+    {
+    }
+
+    internal FileSystemRepositoryWatcher(IFileSystem fileSystem, ILogger logger, IScheduler scheduler)
     {
         _fileSystem = fileSystem ?? throw new ArgumentNullException(nameof(fileSystem));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _scheduler = scheduler ?? throw new ArgumentNullException(nameof(scheduler));
         _debounceInterval = TimeSpan.FromMilliseconds(500);
     }
+
+    internal TimeSpan DebounceInterval => _debounceInterval;
 
     public IObservable<RepositoryChangeEvent> Watch(IEnumerable<string> paths)
     {
@@ -123,7 +133,7 @@ public sealed class FileSystemRepositoryWatcher : IRepositoryWatcher
 
             var subscription = allEvents
                 .GroupBy(e => NormalizePath(e.Path))
-                .SelectMany(group => group.Throttle(_debounceInterval))
+                .SelectMany(group => group.Throttle(_debounceInterval, _scheduler))
                 .Subscribe(observer);
 
             disposables.Add(subscription);

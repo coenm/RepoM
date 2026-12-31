@@ -5,12 +5,14 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
+using System.Linq;
 using System.Reactive.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using FakeItEasy;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Reactive.Testing;
 using RepoM.Core.Repositories.Model;
 using RepoM.Core.Repositories.Watching;
 using Xunit;
@@ -84,206 +86,103 @@ public class FileSystemRepositoryWatcherTests : IDisposable
     }
 
     [Fact]
-    public async Task Watch_ShouldEmitAddedEvent_WhenHeadFileIsCreated()
+    public void Watch_ShouldEmitAddedEvent_WhenHeadFileIsCreated()
     {
-        // Arrange
-        var dummyWatcher = new DummyFileSystemWatcher();
-        var (fileSystem, sut) = CreateSutWithFakedFileSystem(dummyWatcher);
-        A.CallTo(() => fileSystem.Directory.Exists(@"c:\repos")).Returns(true);
+        using var run = WatchRun.Start();
 
-        using var mre = new ManualResetEventSlim(false);
-        var events = new List<RepositoryChangeEvent>();
-        using var subscription = sut.Watch([@"c:\repos",]).Subscribe(e =>
-        {
-            events.Add(e);
-            mre.Set();
-        });
+        run.Watcher.SimulateCreated(@"c:\repos\myrepo\.git\logs", "HEAD");
+        run.AdvancePastDebounce();
 
-        // Act
-        dummyWatcher.SimulateCreated(@"c:\repos\myrepo\.git\logs", "HEAD");
-
-        // Assert
-        mre.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
-        events.Should().ContainSingle();
-        events[0].ChangeType.Should().Be(RepositoryChangeType.Added);
-        events[0].Path.Should().Be(@"c:\repos\myrepo\.git\logs\HEAD");
+        run.Events.Should().ContainSingle();
+        run.Events[0].ChangeType.Should().Be(RepositoryChangeType.Added);
+        run.Events[0].Path.Should().Be(@"c:\repos\myrepo\.git\logs\HEAD");
     }
 
     [Fact]
-    public async Task Watch_ShouldEmitModifiedEvent_WhenHeadFileIsChanged()
+    public void Watch_ShouldEmitModifiedEvent_WhenHeadFileIsChanged()
     {
-        // Arrange
-        var dummyWatcher = new DummyFileSystemWatcher();
-        var (fileSystem, sut) = CreateSutWithFakedFileSystem(dummyWatcher);
-        A.CallTo(() => fileSystem.Directory.Exists(@"c:\repos")).Returns(true);
+        using var run = WatchRun.Start();
 
-        using var mre = new ManualResetEventSlim(false);
-        var events = new List<RepositoryChangeEvent>();
-        using var subscription = sut.Watch([@"c:\repos",]).Subscribe(e =>
-        {
-            events.Add(e);
-            mre.Set();
-        });
+        run.Watcher.SimulateChanged(@"c:\repos\myrepo\.git\logs", "HEAD");
+        run.AdvancePastDebounce();
 
-        // Act
-        dummyWatcher.SimulateChanged(@"c:\repos\myrepo\.git\logs", "HEAD");
-
-        // Assert
-        mre.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
-        events.Should().ContainSingle();
-        events[0].ChangeType.Should().Be(RepositoryChangeType.Modified);
+        run.Events.Should().ContainSingle().Which.ChangeType.Should().Be(RepositoryChangeType.Modified);
     }
 
     [Fact]
-    public async Task Watch_ShouldEmitRemovedEvent_WhenHeadFileIsDeleted()
+    public void Watch_ShouldEmitRemovedEvent_WhenHeadFileIsDeleted()
     {
-        // Arrange
-        var dummyWatcher = new DummyFileSystemWatcher();
-        var (fileSystem, sut) = CreateSutWithFakedFileSystem(dummyWatcher);
-        A.CallTo(() => fileSystem.Directory.Exists(@"c:\repos")).Returns(true);
+        using var run = WatchRun.Start();
 
-        using var mre = new ManualResetEventSlim(false);
-        var events = new List<RepositoryChangeEvent>();
-        using var subscription = sut.Watch([@"c:\repos",]).Subscribe(e =>
-        {
-            events.Add(e);
-            mre.Set();
-        });
+        run.Watcher.SimulateDeleted(@"c:\repos\myrepo\.git\logs", "HEAD");
+        run.AdvancePastDebounce();
 
-        // Act
-        dummyWatcher.SimulateDeleted(@"c:\repos\myrepo\.git\logs", "HEAD");
-
-        // Assert
-        mre.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
-        events.Should().ContainSingle();
-        events[0].ChangeType.Should().Be(RepositoryChangeType.Removed);
+        run.Events.Should().ContainSingle().Which.ChangeType.Should().Be(RepositoryChangeType.Removed);
     }
 
     [Fact]
-    public async Task Watch_ShouldEmitModifiedEvent_WhenHeadFileIsRenamed()
+    public void Watch_ShouldEmitModifiedEvent_WhenHeadFileIsRenamed()
     {
-        // Arrange
-        var dummyWatcher = new DummyFileSystemWatcher();
-        var (fileSystem, sut) = CreateSutWithFakedFileSystem(dummyWatcher);
-        A.CallTo(() => fileSystem.Directory.Exists(@"c:\repos")).Returns(true);
+        using var run = WatchRun.Start();
 
-        using var mre = new ManualResetEventSlim(false);
-        var events = new List<RepositoryChangeEvent>();
-        using var subscription = sut.Watch([@"c:\repos",]).Subscribe(e =>
-        {
-            events.Add(e);
-            mre.Set();
-        });
+        run.Watcher.SimulateRenamed(@"c:\repos\myrepo\.git\logs", "HEAD", "HEAD.old");
+        run.AdvancePastDebounce();
 
-        // Act
-        dummyWatcher.SimulateRenamed(@"c:\repos\myrepo\.git\logs", "HEAD", "HEAD.old");
-
-        // Assert
-        mre.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
-        events.Should().ContainSingle();
-        events[0].ChangeType.Should().Be(RepositoryChangeType.Modified);
+        run.Events.Should().ContainSingle().Which.ChangeType.Should().Be(RepositoryChangeType.Modified);
     }
 
     [Fact]
-    public async Task Watch_ShouldIgnoreNonGitPaths()
+    public void Watch_ShouldIgnoreNonGitPaths()
     {
-        // Arrange
-        var dummyWatcher = new DummyFileSystemWatcher();
-        var (fileSystem, sut) = CreateSutWithFakedFileSystem(dummyWatcher);
-        A.CallTo(() => fileSystem.Directory.Exists(@"c:\repos")).Returns(true);
+        using var run = WatchRun.Start();
 
-        using var mre = new ManualResetEventSlim(false);
-        var events = new List<RepositoryChangeEvent>();
-        using var subscription = sut.Watch([@"c:\repos",]).Subscribe(e =>
-        {
-            events.Add(e);
-            mre.Set();
-        });
+        run.Watcher.SimulateChanged(@"c:\repos\myrepo\src", "HEAD");
+        run.AdvancePastDebounce();
 
-        // Act - file not in a .git directory
-        dummyWatcher.SimulateChanged(@"c:\repos\myrepo\src", "HEAD");
-
-        // Assert - no event expected, wait briefly to confirm
-        mre.Wait(TimeSpan.FromSeconds(1)).Should().BeFalse();
-        events.Should().BeEmpty();
+        run.Events.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task Watch_ShouldIgnoreNonHeadFiles()
+    public void Watch_ShouldIgnoreNonHeadFiles()
     {
-        // Arrange
-        var dummyWatcher = new DummyFileSystemWatcher();
-        var (fileSystem, sut) = CreateSutWithFakedFileSystem(dummyWatcher);
-        A.CallTo(() => fileSystem.Directory.Exists(@"c:\repos")).Returns(true);
+        using var run = WatchRun.Start();
 
-        using var mre = new ManualResetEventSlim(false);
-        var events = new List<RepositoryChangeEvent>();
-        using var subscription = sut.Watch([@"c:\repos",]).Subscribe(e =>
-        {
-            events.Add(e);
-            mre.Set();
-        });
+        run.Watcher.SimulateChanged(@"c:\repos\myrepo\.git", "config");
+        run.AdvancePastDebounce();
 
-        // Act - file in .git but not HEAD
-        dummyWatcher.SimulateChanged(@"c:\repos\myrepo\.git", "config");
-
-        // Assert - no event expected, wait briefly to confirm
-        mre.Wait(TimeSpan.FromSeconds(1)).Should().BeFalse();
-        events.Should().BeEmpty();
+        run.Events.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task Watch_ShouldDebounceRapidChangesForSameRepository()
+    public void Watch_ShouldDebounceRapidChangesForSameRepository()
     {
-        // Arrange
-        var dummyWatcher = new DummyFileSystemWatcher();
-        var (fileSystem, sut) = CreateSutWithFakedFileSystem(dummyWatcher);
-        A.CallTo(() => fileSystem.Directory.Exists(@"c:\repos")).Returns(true);
+        using var run = WatchRun.Start();
 
-        using var mre = new ManualResetEventSlim(false);
-        var events = new List<RepositoryChangeEvent>();
-        using var subscription = sut.Watch([@"c:\repos",]).Subscribe(e =>
-        {
-            events.Add(e);
-            mre.Set();
-        });
+        run.Watcher.SimulateChanged(@"c:\repos\myrepo\.git\logs", "HEAD");
+        run.Scheduler.AdvanceBy(run.Debounce.Ticks / 2);
+        run.Watcher.SimulateChanged(@"c:\repos\myrepo\.git\logs", "HEAD");
+        run.Scheduler.AdvanceBy(run.Debounce.Ticks / 2);
+        run.Watcher.SimulateChanged(@"c:\repos\myrepo\.git\logs", "HEAD");
+        run.Events.Should().BeEmpty("changes within the debounce interval postpone the event");
 
-        // Act - rapid changes to the same repo
-        dummyWatcher.SimulateChanged(@"c:\repos\myrepo\.git\logs", "HEAD");
-        dummyWatcher.SimulateChanged(@"c:\repos\myrepo\.git\logs", "HEAD");
-        dummyWatcher.SimulateChanged(@"c:\repos\myrepo\.git\logs", "HEAD");
+        run.AdvancePastDebounce();
+        run.AdvancePastDebounce();
 
-        // Assert - wait for first (and only) debounced event
-        mre.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
-
-        // Wait a bit more to confirm no additional events arrive
-        await Task.Delay(700);
-        events.Should().ContainSingle();
+        run.Events.Should().ContainSingle();
     }
 
     [Fact]
-    public async Task Watch_ShouldEmitSeparateEventsForDifferentRepositories()
+    public void Watch_ShouldEmitSeparateEventsForDifferentRepositories()
     {
-        // Arrange
-        var dummyWatcher = new DummyFileSystemWatcher();
-        var (fileSystem, sut) = CreateSutWithFakedFileSystem(dummyWatcher);
-        A.CallTo(() => fileSystem.Directory.Exists(@"c:\repos")).Returns(true);
+        using var run = WatchRun.Start();
 
-        using var mre = new CountdownEvent(2);
-        var events = new List<RepositoryChangeEvent>();
-        using var subscription = sut.Watch([@"c:\repos",]).Subscribe(e =>
-        {
-            events.Add(e);
-            mre.Signal();
-        });
+        run.Watcher.SimulateChanged(@"c:\repos\repo1\.git\logs", "HEAD");
+        run.Watcher.SimulateChanged(@"c:\repos\repo2\.git\logs", "HEAD");
+        run.AdvancePastDebounce();
 
-        // Act - changes to different repos
-        dummyWatcher.SimulateChanged(@"c:\repos\repo1\.git\logs", "HEAD");
-        dummyWatcher.SimulateChanged(@"c:\repos\repo2\.git\logs", "HEAD");
-
-        // Assert - two events, one per repo
-        mre.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
-        events.Should().HaveCount(2);
+        run.Events.Select(e => e.Path).Should().BeEquivalentTo(
+            @"c:\repos\repo1\.git\logs\HEAD",
+            @"c:\repos\repo2\.git\logs\HEAD");
     }
 
     [Fact]
@@ -307,62 +206,72 @@ public class FileSystemRepositoryWatcherTests : IDisposable
     }
 
     [Fact]
-    public async Task Watch_ShouldHandleWatcherCreationFailure()
+    public void Watch_ShouldHandleWatcherCreationFailure()
     {
         // Arrange
         var fileSystem = A.Fake<IFileSystem>();
         A.CallTo(() => fileSystem.Directory.Exists(@"c:\repos")).Returns(true);
         A.CallTo(() => fileSystem.FileSystemWatcher.New(@"c:\repos")).Throws(new IOException("access denied"));
-        var sut = new FileSystemRepositoryWatcher(fileSystem, NullLogger.Instance);
+        var scheduler = new TestScheduler();
+        var sut = new FileSystemRepositoryWatcher(fileSystem, NullLogger.Instance, scheduler);
+        var events = new List<RepositoryChangeEvent>();
 
         // Act - should not throw, just log the error
-        using var mre = new ManualResetEventSlim(false);
-        var events = new List<RepositoryChangeEvent>();
-        using var subscription = sut.Watch([@"c:\repos",]).Subscribe(e =>
-        {
-            events.Add(e);
-            mre.Set();
-        });
+        using var subscription = sut.Watch([@"c:\repos",]).Subscribe(events.Add);
+        scheduler.AdvanceBy(sut.DebounceInterval.Ticks * 2);
 
-        // Assert - no event expected
-        mre.Wait(TimeSpan.FromSeconds(1)).Should().BeFalse();
+        // Assert
         events.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task Watch_ShouldStopRaisingEvents_WhenSubscriptionDisposed()
+    public void Watch_ShouldStopRaisingEvents_WhenSubscriptionDisposed()
     {
-        // Arrange
-        var dummyWatcher = new DummyFileSystemWatcher();
-        var (fileSystem, sut) = CreateSutWithFakedFileSystem(dummyWatcher);
-        A.CallTo(() => fileSystem.Directory.Exists(@"c:\repos")).Returns(true);
+        var run = WatchRun.Start();
 
-        using var mre = new ManualResetEventSlim(false);
-        var events = new List<RepositoryChangeEvent>();
-        var subscription = sut.Watch([@"c:\repos",]).Subscribe(e =>
+        run.Dispose();
+        run.Watcher.SimulateChanged(@"c:\repos\myrepo\.git\logs", "HEAD");
+        run.AdvancePastDebounce();
+
+        run.Events.Should().BeEmpty();
+    }
+
+    /// <summary>Watches <c>c:\repos</c> through a dummy watcher; the debounce runs on virtual time, so tests do not depend on timers or thread-pool load.</summary>
+    private sealed class WatchRun : IDisposable
+    {
+        private readonly IDisposable _subscription;
+
+        private WatchRun(FileSystemRepositoryWatcher sut, DummyFileSystemWatcher watcher, TestScheduler scheduler)
         {
-            events.Add(e);
-            mre.Set();
-        });
+            Watcher = watcher;
+            Scheduler = scheduler;
+            Debounce = sut.DebounceInterval;
+            _subscription = sut.Watch([@"c:\repos",]).Subscribe(Events.Add);
+        }
 
-        // Act
-        subscription.Dispose();
-        dummyWatcher.SimulateChanged(@"c:\repos\myrepo\.git\logs", "HEAD");
+        public DummyFileSystemWatcher Watcher { get; }
 
-        // Assert - no event expected
-        mre.Wait(TimeSpan.FromSeconds(1)).Should().BeFalse();
-        events.Should().BeEmpty();
+        public TestScheduler Scheduler { get; }
+
+        public TimeSpan Debounce { get; }
+
+        public List<RepositoryChangeEvent> Events { get; } = [];
+
+        public static WatchRun Start()
+        {
+            var dummyWatcher = new DummyFileSystemWatcher();
+            var fileSystemWatcher = A.Fake<IFileSystemWatcher>(o => o.Wrapping(dummyWatcher));
+            var fileSystem = A.Fake<IFileSystem>();
+            A.CallTo(() => fileSystem.FileSystemWatcher.New(A<string>._)).Returns(fileSystemWatcher);
+            A.CallTo(() => fileSystem.Directory.Exists(@"c:\repos")).Returns(true);
+            var scheduler = new TestScheduler();
+            return new WatchRun(new FileSystemRepositoryWatcher(fileSystem, NullLogger.Instance, scheduler), dummyWatcher, scheduler);
+        }
+
+        public void AdvancePastDebounce() => Scheduler.AdvanceBy(Debounce.Ticks + 1);
+
+        public void Dispose() => _subscription.Dispose();
     }
-
-    private static (IFileSystem fileSystem, FileSystemRepositoryWatcher sut) CreateSutWithFakedFileSystem(DummyFileSystemWatcher dummyWatcher)
-    {
-        var fileSystemWatcher = A.Fake<IFileSystemWatcher>(o => o.Wrapping(dummyWatcher));
-        var fileSystem = A.Fake<IFileSystem>();
-        A.CallTo(() => fileSystem.FileSystemWatcher.New(A<string>._)).Returns(fileSystemWatcher);
-        var sut = new FileSystemRepositoryWatcher(fileSystem, NullLogger.Instance);
-        return (fileSystem, sut);
-    }
-
     public void Dispose()
     {
         _sut.Dispose();
