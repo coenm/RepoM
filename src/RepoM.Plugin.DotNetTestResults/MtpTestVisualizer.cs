@@ -6,10 +6,8 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using RepoM.Api.Common;
 using RepoM.Core.Plugin.RepositoryActions;
-using RepoM.UI.RepositoryActions;
 
-internal sealed partial class MtpTestVisualizer(
-    ConsoleProcessActionVisualizer console, ITranslationService translations, IThreadDispatcher dispatcher, ILogger logger)
+internal sealed partial class MtpTestVisualizer(ITranslationService translations, IThreadDispatcher dispatcher, ILogger logger)
     : IProcessActionSessionVisualizer
 {
     public string Name => "dotnet-test-viewer";
@@ -21,17 +19,22 @@ internal sealed partial class MtpTestVisualizer(
         => CreateSession(startInfo, actionName, options);
 
     internal MtpRunSession CreateSession(ProcessStartInfo startInfo, string actionName, ProcessVisualizationOptions options)
-        => new(startInfo, actionName, options, this,
-            new ConsoleProcessActionSession(startInfo, actionName, options, console, dispatcher, translations), translations, logger);
+        => new(startInfo, actionName, options, this, dispatcher, logger);
 
     internal void Show(ProcessActionResult result, ProcessVisualizationOptions options, IReadOnlyList<MtpTestResult> tests)
         => Show(result, options, tests, Summarize(result.StandardOutput));
 
     internal void Show(ProcessActionResult result, ProcessVisualizationOptions options, IReadOnlyList<MtpTestResult> tests, MtpTestSummary? summary)
-    {
-        console.Show(result, options, () => MtpResultHeader.Create(summary, translations, tests, options.Selectable),
-            preferredHeight: tests.Count == 0 ? 280 : 380);
-    }
+        => dispatcher.Invoke(() =>
+        {
+            var window = CreateWindow(result.ActionName, options);
+            window.Complete(new MtpRunSnapshot(result, tests, summary, Running: false));
+            window.Show();
+        });
+
+    /// <summary>Creates the runner window; must be called on the UI thread.</summary>
+    internal MtpTestRunnerWindow CreateWindow(string actionName, ProcessVisualizationOptions options)
+        => new(actionName, options, translations);
 
     internal static MtpTestSummary? Summarize(string output)
     {

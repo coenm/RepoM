@@ -69,6 +69,58 @@ public class ReporterBuilderHookTests
         }
     }
 
+    [Fact]
+    public async Task ConsumeAsync_WritesStructuredTestDetails()
+    {
+        var directory = Directory.CreateTempSubdirectory("repom-mtp-reporter-");
+        try
+        {
+            var reporter = Register(directory.FullName).Should().ContainSingle().Which(A.Dummy<IServiceProvider>());
+            var token = TestContext.Current.CancellationToken;
+            InvalidOperationException exception;
+            try
+            {
+                throw new InvalidOperationException("Expected 3", new ArgumentException("inner"));
+            }
+            catch (InvalidOperationException e)
+            {
+                exception = e;
+            }
+
+            var start = DateTimeOffset.UtcNow;
+            var node = new TestNode
+            {
+                Uid = new TestNodeUid("test-1"),
+                DisplayName = "Adds(a: 1)",
+                Properties = new PropertyBag(
+                    new FailedTestNodeStateProperty(exception, "Fallback"),
+                    new TestMethodIdentifierProperty("My.Tests", "My.Tests.Math", "CalculatorTests", "Adds", 0, ["System.Int32"], "System.Void"),
+                    new TimingProperty(new TimingInfo(start, start.AddMilliseconds(25), TimeSpan.FromMilliseconds(25))),
+                    new StandardOutputProperty("hello"),
+                    new StandardErrorProperty("warning")),
+            };
+            await reporter.ConsumeAsync(A.Dummy<IDataProducer>(), new TestNodeUpdateMessage(new SessionUid("session-1"), node), token);
+
+            var line = (await File.ReadAllLinesAsync(Directory.GetFiles(directory.FullName, "*.jsonl").Single(), token)).Single();
+            var update = JsonSerializer.Deserialize<JsonElement>(line);
+            update.GetProperty("Module").GetString().Should().Be("RepoM.MtpReporter.Tests");
+            update.GetProperty("DisplayName").GetString().Should().Be("Adds(a: 1)");
+            update.GetProperty("Namespace").GetString().Should().Be("My.Tests.Math");
+            update.GetProperty("TypeName").GetString().Should().Be("CalculatorTests");
+            update.GetProperty("MethodName").GetString().Should().Be("Adds");
+            update.GetProperty("DurationMs").GetDouble().Should().Be(25);
+            update.GetProperty("Message").GetString().Should().Be("Expected 3");
+            update.GetProperty("StackTrace").GetString().Should().StartWith(" ---> System.ArgumentException: inner")
+                .And.Contain(nameof(ConsumeAsync_WritesStructuredTestDetails));
+            update.GetProperty("StandardOutput").GetString().Should().Be("hello");
+            update.GetProperty("StandardError").GetString().Should().Be("warning");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

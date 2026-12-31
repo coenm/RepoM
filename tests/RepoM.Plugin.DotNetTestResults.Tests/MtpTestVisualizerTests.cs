@@ -100,8 +100,8 @@ public class MtpTestVisualizerTests
 
             MtpTestResults.ReadReporter(directory.FullName, NullLogger.Instance, finished: false).Should().BeEquivalentTo(new[]
             {
-                new MtpTestResult("ModuleA / Test", "Failed", "Assertion failed"),
-                new MtpTestResult("ModuleB / Test", "Passed", null),
+                new MtpTestResult("ModuleA / Test", "Failed", "Assertion failed") { Id = "1", },
+                new MtpTestResult("ModuleB / Test", "Passed", null) { Id = "1", },
             });
         }
         finally
@@ -119,16 +119,75 @@ public class MtpTestVisualizerTests
             var module = directory.CreateSubdirectory("module");
             File.WriteAllText(Path.Combine(module.FullName, "run.trx"), """
                 <TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+                  <TestDefinitions>
+                    <UnitTest id="t1" storage="C:\out\My.Tests.dll"><TestMethod className="My.Tests.CalculatorTests" name="Adds" /></UnitTest>
+                  </TestDefinitions>
                   <Results>
-                    <UnitTestResult testName="A" outcome="Failed" duration="00:00:01">
-                      <Output><ErrorInfo><Message>Assertion failed</Message><StackTrace>Trace</StackTrace></ErrorInfo></Output>
+                    <UnitTestResult executionId="e1" testId="t1" testName="A" outcome="Failed" duration="00:00:01">
+                      <Output><StdOut>Hello</StdOut><ErrorInfo><Message>Assertion failed</Message><StackTrace>Trace</StackTrace></ErrorInfo></Output>
                     </UnitTestResult>
                   </Results>
                 </TestRun>
                 """);
 
             MtpTestResults.ReadTrx(directory.FullName, NullLogger.Instance).Should().ContainSingle().Which
-                .Should().Be(new MtpTestResult("A", "Failed", string.Join(Environment.NewLine, "00:00:01", "Assertion failed", "Trace")));
+                .Should().Be(new MtpTestResult("A", "Failed", string.Join(Environment.NewLine, "00:00:01", "Assertion failed", "Trace"))
+                {
+                    Id = "e1",
+                    Module = "My.Tests",
+                    DisplayName = "A",
+                    Namespace = "My.Tests",
+                    TypeName = "CalculatorTests",
+                    MethodName = "Adds",
+                    Duration = TimeSpan.FromSeconds(1),
+                    Message = "Assertion failed",
+                    StackTrace = "Trace",
+                    Output = "Hello",
+                });
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Reporter_ReadsStructuredTestDetails()
+    {
+        var directory = Directory.CreateTempSubdirectory("repom-mtp-tests-");
+        try
+        {
+            File.WriteAllLines(Path.Combine(directory.FullName, "a.jsonl"),
+            [
+                JsonSerializer.Serialize(new TestEvent(1, "1", "My.Tests / Adds", "Failed", "full exception")
+                {
+                    Module = "My.Tests",
+                    DisplayName = "Adds",
+                    Namespace = "My",
+                    TypeName = "CalculatorTests",
+                    MethodName = "Adds",
+                    DurationMs = 12.5,
+                    Message = "Expected 3",
+                    StackTrace = "at Adds()",
+                    StandardOutput = "out",
+                    StandardError = "err",
+                }),
+            ]);
+
+            MtpTestResults.ReadReporter(directory.FullName, NullLogger.Instance, finished: true).Should().ContainSingle().Which
+                .Should().Be(new MtpTestResult("My.Tests / Adds", "Failed", "full exception")
+                {
+                    Id = "1",
+                    Module = "My.Tests",
+                    DisplayName = "Adds",
+                    Namespace = "My",
+                    TypeName = "CalculatorTests",
+                    MethodName = "Adds",
+                    Duration = TimeSpan.FromMilliseconds(12.5),
+                    Message = "Expected 3",
+                    StackTrace = "at Adds()",
+                    Output = "out" + Environment.NewLine + "err",
+                });
         }
         finally
         {
@@ -163,7 +222,7 @@ public class MtpTestVisualizerTests
             var logger = new WarningLogger();
 
             MtpTestResults.ReadReporter(directory.FullName, logger, finished).Should().ContainSingle().Which
-                .Should().Be(new MtpTestResult("Valid test", "Passed", null));
+                .Should().Be(new MtpTestResult("Valid test", "Passed", null) { Id = "1", });
             logger.Warnings.Should().ContainSingle(warning => warning.Contains("locked.jsonl", StringComparison.Ordinal))
                 .And.HaveCount(finished ? 3 : 1);
             if (finished)
@@ -209,7 +268,7 @@ public class MtpTestVisualizerTests
             var logger = new WarningLogger();
 
             MtpTestResults.ReadTrx(directory.FullName, logger).Should().ContainSingle().Which
-                .Should().Be(new MtpTestResult("Child", "Skipped", string.Empty));
+                .Should().Be(new MtpTestResult("Child", "Skipped", string.Empty) { DisplayName = "Child", });
             logger.Warnings.Should().HaveCount(2)
                 .And.Contain(warning => warning.Contains("Unrecognized TRX document", StringComparison.Ordinal))
                 .And.Contain(warning => warning.Contains("Could not read TRX report", StringComparison.Ordinal));

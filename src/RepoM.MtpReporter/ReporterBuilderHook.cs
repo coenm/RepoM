@@ -2,6 +2,7 @@ namespace RepoM.MtpReporter;
 
 using System;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text.Json;
 using System.Threading;
@@ -61,7 +62,30 @@ public static class ReporterBuilderHook
             }
 
             var name = _module is null ? node.DisplayName : $"{_module} / {node.DisplayName}";
-            var line = JsonSerializer.Serialize(new TestEvent(TestEvent.SCHEMA_VERSION, node.Uid.Value, name, outcome, details));
+            var method = node.Properties.SingleOrDefault<TestMethodIdentifierProperty>();
+            var exception = state switch
+            {
+                FailedTestNodeStateProperty failed => failed.Exception,
+                ErrorTestNodeStateProperty error => error.Exception,
+                TimeoutTestNodeStateProperty timeout => timeout.Exception,
+                _ => null,
+            };
+            var duration = node.Properties.SingleOrDefault<TimingProperty>()?.GlobalTiming.Duration;
+            var standardOutput = string.Join(Environment.NewLine, node.Properties.OfType<StandardOutputProperty>().Select(p => p.StandardOutput));
+            var standardError = string.Join(Environment.NewLine, node.Properties.OfType<StandardErrorProperty>().Select(p => p.StandardError));
+            var line = JsonSerializer.Serialize(new TestEvent(TestEvent.SCHEMA_VERSION, node.Uid.Value, name, outcome, details)
+            {
+                Module = _module,
+                DisplayName = node.DisplayName,
+                Namespace = method?.Namespace,
+                TypeName = method?.TypeName,
+                MethodName = method?.MethodName,
+                DurationMs = duration?.TotalMilliseconds,
+                Message = exception?.Message ?? state.Explanation,
+                StackTrace = StackTraceOf(exception),
+                StandardOutput = standardOutput.Length == 0 ? null : standardOutput,
+                StandardError = standardError.Length == 0 ? null : standardError,
+            });
             await _write.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
@@ -79,6 +103,20 @@ public static class ReporterBuilderHook
             {
                 _write.Release();
             }
+        }
+
+        // Exception.ToString() includes inner exceptions; strip the "Type: Message" head that is reported separately.
+        private static string? StackTraceOf(Exception? exception)
+        {
+            if (exception is null)
+            {
+                return null;
+            }
+
+            var full = exception.ToString();
+            var head = $"{exception.GetType()}: {exception.Message}";
+            var rest = (full.StartsWith(head, StringComparison.Ordinal) ? full[head.Length..] : full).TrimStart('\r', '\n');
+            return rest.Length == 0 ? null : rest;
         }
     }
 }

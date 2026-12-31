@@ -7,11 +7,11 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Threading;
 using Microsoft.Extensions.Logging;
 using RepoM.Api.Common;
 using RepoM.Core.Plugin.RepositoryActions;
 using RepoM.MtpReporter;
-using RepoM.UI.RepositoryActions;
 
 internal sealed class MtpRunSession : IProcessActionVisualizationSession
 {
@@ -21,32 +21,55 @@ internal sealed class MtpRunSession : IProcessActionVisualizationSession
     private readonly string _trxDirectory;
     private readonly MtpTestVisualizer _visualizer;
     private readonly ProcessVisualizationOptions _options;
-    private readonly ITranslationService _translations;
+    private readonly IThreadDispatcher _dispatcher;
     private readonly ILogger _logger;
-    private readonly ConsoleProcessActionSession _console;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _monitor;
+    private readonly Lock _gate = new();
+    private ProcessActionResult _output;
+    private IReadOnlyList<MtpTestResult> _tests = [];
+    private bool _dirty;
+    private bool _finished;
+    private MtpTestRunnerWindow? _live;
+    private DispatcherTimer? _refresh;
 
     public MtpRunSession(ProcessStartInfo startInfo, string actionName, ProcessVisualizationOptions options,
-        MtpTestVisualizer visualizer, ConsoleProcessActionSession console, ITranslationService translations, ILogger logger)
+        MtpTestVisualizer visualizer, IThreadDispatcher dispatcher, ILogger logger)
     {
         _visualizer = visualizer;
         _options = options;
-        _translations = translations;
+        _dispatcher = dispatcher;
         _logger = logger;
-        _console = console;
+        _output = new ProcessActionResult(actionName, startInfo.WorkingDirectory, null, "", "", false, null);
         _directory = Directory.CreateTempSubdirectory("repom-mtp-");
         _eventsDirectory = _directory.CreateSubdirectory("events").FullName;
         _trxDirectory = Path.Combine(_directory.FullName, "trx");
         startInfo.Environment[TestEvent.DIRECTORY_VARIABLE] = _eventsDirectory;
         startInfo.Arguments = startInfo.Arguments.Replace(RESULTS_PLACEHOLDER, _trxDirectory, StringComparison.Ordinal);
-        _monitor = options.ShowOnSuccess && options.ShowOnFailure
-            ? MonitorAsync(actionName, _stop.Token)
-            : Task.CompletedTask;
+        bool live = options.ShowOnSuccess && options.ShowOnFailure;
+        if (live)
+        {
+            dispatcher.Invoke(OpenLiveWindow);
+        }
+
+        _monitor = live ? MonitorAsync(actionName, _stop.Token) : Task.CompletedTask;
     }
 
     public void UpdateOutput(string text, bool isStandardError, bool truncated)
-        => _console.UpdateOutput(text, isStandardError, truncated);
+    {
+        lock (_gate)
+        {
+            if (_finished)
+            {
+                return;
+            }
+
+            _output = isStandardError
+                ? _output with { StandardError = text, OutputTruncated = _output.OutputTruncated || truncated, }
+                : _output with { StandardOutput = text, OutputTruncated = _output.OutputTruncated || truncated, };
+            _dirty = true;
+        }
+    }
 
     public void Show(ProcessActionResult result)
         => Show(result, MtpTestVisualizer.Summarize(result.StandardOutput));
@@ -56,13 +79,58 @@ internal sealed class MtpRunSession : IProcessActionVisualizationSession
         StopMonitoring();
         var trx = Directory.Exists(_trxDirectory) ? MtpTestResults.ReadTrx(_trxDirectory, _logger) : [];
         var tests = trx.Count > 0 ? trx : MtpTestResults.ReadReporter(_eventsDirectory, _logger, finished: true);
-        _visualizer.Show(result, _options, tests, summary);
+        bool reused = false;
+        if (_live is not null)
+        {
+            _dispatcher.Invoke(() =>
+            {
+                _refresh?.Stop();
+                if (!_live.IsClosed)
+                {
+                    _live.Complete(new MtpRunSnapshot(result, tests, summary, Running: false));
+                    reused = true;
+                }
+            });
+        }
+
+        // Closing the live window does not cancel the run; the final result still appears.
+        if (!reused)
+        {
+            _visualizer.Show(result, _options, tests, summary);
+        }
+    }
+
+    private void OpenLiveWindow()
+    {
+        var window = _visualizer.CreateWindow(_output.ActionName, _options);
+        var refresh = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200), };
+        refresh.Tick += (_, _) =>
+        {
+            MtpRunSnapshot snapshot;
+            lock (_gate)
+            {
+                if (!_dirty || _finished)
+                {
+                    return;
+                }
+
+                _dirty = false;
+                snapshot = new MtpRunSnapshot(_output, _tests, null, Running: true);
+            }
+
+            window.Update(snapshot);
+        };
+        window.Window.Closed += (_, _) => refresh.Stop();
+        window.Update(new MtpRunSnapshot(_output, [], null, Running: true));
+        window.Show();
+        refresh.Start();
+        _refresh = refresh;
+        _live = window;
     }
 
     private async Task MonitorAsync(string actionName, CancellationToken cancellationToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500));
-        IReadOnlyList<MtpTestResult> previous = [];
         long previousLength = -1;
         try
         {
@@ -76,19 +144,16 @@ internal sealed class MtpRunSession : IProcessActionVisualizationSession
 
                 previousLength = length;
                 var tests = MtpTestResults.ReadReporter(_eventsDirectory, _logger, finished: false);
-                if (tests.Count == 0 || tests.SequenceEqual(previous))
+                if (tests.Count == 0)
                 {
                     continue;
                 }
 
-                previous = tests;
-                int completed = tests.Count(test => test.State is not ("Discovered" or "Running"));
-                _console.UpdateProgress(
-                    _translations.Translate("MtpTestsCompleted", completed),
-                    tests
-                        .TakeLast(100)
-                        .Select(test => $"{test.State}  |  {test.Name}")
-                        .ToArray());
+                lock (_gate)
+                {
+                    _tests = tests;
+                    _dirty = true;
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -103,6 +168,11 @@ internal sealed class MtpRunSession : IProcessActionVisualizationSession
 
     private void StopMonitoring()
     {
+        lock (_gate)
+        {
+            _finished = true;
+        }
+
         if (_stop.IsCancellationRequested)
         {
             return;
@@ -110,14 +180,23 @@ internal sealed class MtpRunSession : IProcessActionVisualizationSession
 
         _stop.Cancel();
         _monitor.GetAwaiter().GetResult();
-        _console.Dispose();
     }
 
     public void Dispose()
     {
         try
         {
+            bool shown = _stop.IsCancellationRequested;
             StopMonitoring();
+            if (!shown && _live is not null)
+            {
+                // The run ended without a result; do not leave a window with a running indicator behind.
+                _dispatcher.Invoke(() =>
+                {
+                    _refresh?.Stop();
+                    _live.Close();
+                });
+            }
         }
         finally
         {

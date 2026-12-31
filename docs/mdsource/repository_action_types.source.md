@@ -136,14 +136,32 @@ Run with a .NET SDK that supports MTP mode and a `global.json` selecting
 `Microsoft.Testing.Platform` as the test runner. Starting in the repository
 directory lets the SDK find that configuration.
 
-The visualizer reads the final English `Test run summary:` block produced by
-Microsoft Testing Platform. When the run finishes, a proportional results bar
-shows passed (green), failed (red) and skipped (gray) tests, with counts,
-duration and any runner errors.
-Captured stdout and stderr remain visible below the summary. If the summary
-is missing or unrecognized (for example a build error, VSTest output or a
-wrapper that does not forward stdout), the window shows the captured output
-without inventing counts. No TRX file is needed for the summary.
+The viewer is a resizable test runner window, similar to the ReSharper unit
+test session in Visual Studio:
+
+- A status line and a proportional results bar with passed (green), failed
+  (red), skipped (gray) and running (blue) tests, the duration, exit code and
+  any runner errors.
+- A result tree grouped by project, namespace and class. Cases of a
+  data-driven test (for example an xUnit theory) are grouped under their
+  method. Every node shows its outcome, number of tests, failures and duration.
+- Filter buttons with counts (all, failed, passed, skipped, running) and a
+  search box that matches test, class, namespace and project names.
+- A details pane for the selected test with its outcome, duration, message,
+  stack trace and captured test output. Selecting a group shows its counts and
+  the failure messages of its tests. Right-click a node to copy its full name
+  or details.
+- An **Output** tab with the captured stdout and stderr of the run.
+
+When the run finishes, the first failed test is selected. Without per-test
+results the window switches to the output tab. Any click or key press in the
+window cancels `close-after-seconds`.
+
+Counts come from the per-test results when available, otherwise from the final
+English `Test run summary:` block produced by Microsoft Testing Platform. If
+that summary is missing or unrecognized (for example a build error, VSTest
+output or a wrapper that does not forward stdout), the window shows the
+captured output without inventing counts. No TRX file is needed for the summary.
 
 For details after a run, ensure the test project has
 `Microsoft.Testing.Extensions.TrxReport` and append
@@ -163,8 +181,8 @@ flag is required: RepoM sets an event directory for each run and the
 reporter is inactive when the directory is not supplied.
 
 Enable both `show-on-success` and `show-on-failure` to see the live window.
-It shows observed test states and a completed count, not an estimated
-percentage. Test frameworks may not report a complete discovery inventory
+Tests appear in the tree as they report their state, with a completed count,
+not an estimated percentage. The same window then shows the final results. Test frameworks may not report a complete discovery inventory
 through this extension. For a separate discovery list, use the SDK's
 `dotnet test --list-tests json` (.NET 11 SDK or later); RepoM does not run
 that command automatically. If no TRX is available after the run, RepoM uses the

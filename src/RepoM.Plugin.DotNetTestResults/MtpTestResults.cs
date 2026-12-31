@@ -2,6 +2,7 @@ namespace RepoM.Plugin.DotNetTestResults;
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -10,7 +11,28 @@ using System.Xml.Linq;
 using Microsoft.Extensions.Logging;
 using RepoM.MtpReporter;
 
-internal sealed record MtpTestResult(string Name, string State, string? Details);
+internal sealed record MtpTestResult(string Name, string State, string? Details)
+{
+    public string? Id { get; init; }
+
+    public string? Module { get; init; }
+
+    public string? DisplayName { get; init; }
+
+    public string? Namespace { get; init; }
+
+    public string? TypeName { get; init; }
+
+    public string? MethodName { get; init; }
+
+    public TimeSpan? Duration { get; init; }
+
+    public string? Message { get; init; }
+
+    public string? StackTrace { get; init; }
+
+    public string? Output { get; init; }
+}
 
 internal static class MtpTestResults
 {
@@ -93,7 +115,19 @@ internal static class MtpTestResults
                 var update = JsonSerializer.Deserialize<TestEvent>(line);
                 if (update is { Version: TestEvent.SCHEMA_VERSION, Id.Length: > 0, Name.Length: > 0, State.Length: > 0, })
                 {
-                    tests[update.Id] = new MtpTestResult(update.Name, update.State, update.Details);
+                    tests[update.Id] = new MtpTestResult(update.Name, update.State, update.Details)
+                    {
+                        Id = update.Id,
+                        Module = update.Module,
+                        DisplayName = update.DisplayName,
+                        Namespace = update.Namespace,
+                        TypeName = update.TypeName,
+                        MethodName = update.MethodName,
+                        Duration = update.DurationMs is { } ms and >= 0 ? TimeSpan.FromMilliseconds(ms) : null,
+                        Message = update.Message,
+                        StackTrace = update.StackTrace,
+                        Output = JoinOutput(update.StandardOutput, update.StandardError),
+                    };
                 }
             }
             catch (JsonException e)
@@ -110,6 +144,11 @@ internal static class MtpTestResults
 
     private static IEnumerable<MtpTestResult> ReadTrxResults(XElement run)
     {
+        var definitions = (run.Element(_trx + "TestDefinitions")?.Elements(_trx + "UnitTest") ?? [])
+            .Select(test => (Id: (string?)test.Attribute("id"), Test: test))
+            .Where(test => !string.IsNullOrEmpty(test.Id))
+            .DistinctBy(test => test.Id, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(test => test.Id!, test => test.Test, StringComparer.OrdinalIgnoreCase);
         var entries = run.Element(_trx + "Results")?.Descendants(_trx + "UnitTestResult") ?? [];
         foreach (var entry in entries.Where(entry => entry.Element(_trx + "InnerResults") is null))
         {
@@ -120,11 +159,40 @@ internal static class MtpTestResults
                 continue;
             }
 
-            var error = entry.Element(_trx + "Output")?.Element(_trx + "ErrorInfo");
+            var output = entry.Element(_trx + "Output");
+            var error = output?.Element(_trx + "ErrorInfo");
+            var message = (string?)error?.Element(_trx + "Message");
+            var stackTrace = (string?)error?.Element(_trx + "StackTrace");
+            var duration = (string?)entry.Attribute("duration");
             var details = string.Join(Environment.NewLine,
-                new[] { (string?)entry.Attribute("duration"), (string?)error?.Element(_trx + "Message"), (string?)error?.Element(_trx + "StackTrace"), }
-                    .Where(part => !string.IsNullOrWhiteSpace(part)));
-            yield return new MtpTestResult(name, outcome == "NotExecuted" ? "Skipped" : outcome, details);
+                new[] { duration, message, stackTrace, }.Where(part => !string.IsNullOrWhiteSpace(part)));
+
+            var testId = (string?)entry.Attribute("testId");
+            var definition = testId is not null ? definitions.GetValueOrDefault(testId) : null;
+            var method = definition?.Element(_trx + "TestMethod");
+            var className = (string?)method?.Attribute("className");
+            int split = className?.LastIndexOf('.') ?? -1;
+            var storage = (string?)definition?.Attribute("storage");
+
+            yield return new MtpTestResult(name, outcome == "NotExecuted" ? "Skipped" : outcome, details)
+            {
+                Id = (string?)entry.Attribute("executionId") ?? testId,
+                Module = string.IsNullOrWhiteSpace(storage) ? null : Path.GetFileNameWithoutExtension(storage),
+                DisplayName = name,
+                Namespace = split > 0 ? className![..split] : null,
+                TypeName = string.IsNullOrWhiteSpace(className) ? null : className[(split + 1)..],
+                MethodName = (string?)method?.Attribute("name"),
+                Duration = TimeSpan.TryParse(duration, CultureInfo.InvariantCulture, out var elapsed) ? elapsed : null,
+                Message = message,
+                StackTrace = stackTrace,
+                Output = JoinOutput((string?)output?.Element(_trx + "StdOut"), (string?)output?.Element(_trx + "StdErr")),
+            };
         }
+    }
+
+    private static string? JoinOutput(string? standardOutput, string? standardError)
+    {
+        var text = string.Join(Environment.NewLine, new[] { standardOutput, standardError, }.Where(part => !string.IsNullOrWhiteSpace(part)));
+        return text.Length == 0 ? null : text;
     }
 }

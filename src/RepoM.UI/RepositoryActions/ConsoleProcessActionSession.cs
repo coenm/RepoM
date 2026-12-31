@@ -1,7 +1,6 @@
 namespace RepoM.UI.RepositoryActions;
 
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
 using System.Windows;
@@ -17,14 +16,11 @@ public sealed class ConsoleProcessActionSession : IProcessActionVisualizationSes
     private readonly IThreadDispatcher _dispatcher;
     private readonly ProcessVisualizationOptions _options;
     private ProcessActionResult _output;
-    private string _statusText;
-    private IReadOnlyList<string> _details = [];
+    private readonly string _statusText;
     private bool _dirty;
     private bool _stopped;
     private Window? _window;
     private DispatcherTimer? _timer;
-    private TextBlock? _status;
-    private ListBox? _list;
     private FrameworkElement? _outputControl;
 
     public ConsoleProcessActionSession(ProcessStartInfo startInfo, string actionName, ProcessVisualizationOptions options,
@@ -57,21 +53,6 @@ public sealed class ConsoleProcessActionSession : IProcessActionVisualizationSes
         }
     }
 
-    public void UpdateProgress(string status, IReadOnlyList<string> details)
-    {
-        lock (_gate)
-        {
-            if (_stopped)
-            {
-                return;
-            }
-
-            _statusText = status;
-            _details = details;
-            _dirty = true;
-        }
-    }
-
     public void Show(ProcessActionResult result)
     {
         Dispose();
@@ -81,17 +62,14 @@ public sealed class ConsoleProcessActionSession : IProcessActionVisualizationSes
     private void CreateWindow()
     {
         _window = ConsoleProcessActionVisualizer.CreateWindow(_output.ActionName, _options, 380);
-        _status = new TextBlock { Text = _statusText, Margin = new Thickness(0, 0, 0, 5), };
+        var status = new TextBlock { Text = _statusText, Margin = new Thickness(0, 0, 0, 5), };
         var progress = new ProgressBar { Height = 4, IsIndeterminate = true, Margin = new Thickness(0, 0, 0, 6), };
-        _list = new ListBox { MaxHeight = 105, Visibility = Visibility.Collapsed, };
         _outputControl = ConsoleProcessActionVisualizer.CreateOutput("", _options, _window);
         var content = new DockPanel { Margin = new Thickness(12), };
-        DockPanel.SetDock(_status, Dock.Top);
+        DockPanel.SetDock(status, Dock.Top);
         DockPanel.SetDock(progress, Dock.Top);
-        DockPanel.SetDock(_list, Dock.Top);
-        content.Children.Add(_status);
+        content.Children.Add(status);
         content.Children.Add(progress);
-        content.Children.Add(_list);
         content.Children.Add(_outputControl);
         _window.Content = content;
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100), };
@@ -112,8 +90,6 @@ public sealed class ConsoleProcessActionSession : IProcessActionVisualizationSes
     private void Refresh()
     {
         ProcessActionResult output;
-        string status;
-        IReadOnlyList<string> details;
         lock (_gate)
         {
             if (_stopped || !_dirty)
@@ -122,14 +98,9 @@ public sealed class ConsoleProcessActionSession : IProcessActionVisualizationSes
             }
 
             output = _output;
-            status = _statusText;
-            details = _details;
             _dirty = false;
         }
 
-        _status!.Text = status;
-        _list!.ItemsSource = details;
-        _list.Visibility = details.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         var text = _visualizer.FormatOutput(output);
         switch (_outputControl)
         {
